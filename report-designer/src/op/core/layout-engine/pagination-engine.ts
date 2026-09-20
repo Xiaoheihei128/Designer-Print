@@ -1822,9 +1822,14 @@ export async function layout(
 
       // ★ 2026-09-20 三表场景 v2:追踪此 phase 放的最后一个 ctrl 的设计底,
       //   下一 phase 用它替代 prevFtUserBottom 作为 designGap 参考,保留 lastCtrl 到 ft_(i+1) 的设计距离
-      //   默认值 = ft.userTop(若 phase 内无 gap ctrl,则 lastGapDesignBot = ft.userTop,与原公式等价:
-      //   ft_(i+1).userTop - ft_i.userTop 等于 ft_i 与 ft_(i+1) 之间的设计距离)
-      let phaseMaxDesignBot = ftUserTop
+      // ★ 2026-09-20 第五轮修复:默认值 = ft.userBottom(而非 userTop)
+      //   原因:当 phase 内无 gap ctrl(phaseStream=[])时,phaseMaxDesignBot 退化为 ftUserTop,
+      //   下一 phase 的 designGap = ft_(i+1).userTop - ft_i.userTop,
+      //   而正确公式应为 ft_(i+1).userTop - ft_i.userBottom(用 ft 设计底到下一 ft 设计顶 = 设计意图 gap)
+      //   差异 = ft.userBottom - ft.userTop = ft.userHeight → 渲染时空隙被放大 ft_i.userHeight
+      //   用户截图:ft_3.userTop=280, userHeight=30 → ft_4 渲染多出 30mm 空隙
+      //   修复后:phaseMaxDesignBot 默认 = ftUserBottom(310),designGap = 315-310 = 5mm(设计意图)✓
+      let phaseMaxDesignBot = ftUserBottom
       for (const item of phaseStream) {
         if (item.kind === 'text') {
           const itemBot = toMm(item.control.top, unit) + toMm(item.control.height, unit)

@@ -3468,3 +3468,80 @@ describe('layout —— 2026-09-20 修复:multi-flow 中间 ft 设计区内 belo
     expect(Number.isNaN(ctrlAbsTop)).toBe(false)
   })
 })
+
+// ★ 2026-09-20 第五轮:用户实测「设计画布上表三与表四之间间隙几乎为0,
+//   渲染时却多出一行」
+// 设计意图:ft_i 与 ft_(i+1) 在画布上紧邻(gap≈0)
+// 渲染 bug:phase i 无 gap ctrl → phaseMaxDesignBot 默认值 = ftUserTop
+//   → designGap = ft_(i+1).userTop - ft_i.userTop
+//   → ft_(i+1) 真实位置 = ft_i 真实末底 + (ft_(i+1).userTop - ft_i.userTop)
+//   而正确公式应为 ft_i 真实末底 + (ft_(i+1).userTop - ft_i.userBottom) = ft_i 真实末底 + (gap 设计意图)
+//   → 渲染时空隙被放大 (ft_i.userBottom - ft_i.userTop) = ft_i.userHeight,即 ft_3 的设计高度
+// 例:ft_3 userTop=280, userHeight=30 → userBottom=310, ft_4 userTop=315(用户拖紧邻 ft_3)
+//   设计意图 gap = 5mm(315 - 310)
+//   实际渲染 gap = 35mm(315 - 280) → 多出 30mm(ft_3 userHeight)
+describe('USER REPRO 2026-09-20 第五轮:设计 ft 间紧邻 → 渲染多出空隙', () => {
+  it('★★★ 用户实测:ft_3 与 ft_4 在画布上紧邻(间隙≈0),无 gap ctrl → 渲染间隙 ≤ 5mm', async () => {
+    const measurer = createCjkMeasurer()
+    function ft(id: string, top: number, height: number, rows: number): AnyControl {
+      return {
+        id, type: 'table',
+        left: 10, top, width: 190, height,
+        columns: [
+          { id: 'c1', title: '项目', field: 'productCode', width: 60, align: 'center' },
+          { id: 'c2', title: '价格', field: 'price', width: 60, align: 'center' },
+        ],
+        headerRows: 1,
+        cells: [
+          [{ segments: [{ kind: 'text', value: '项目' }] }, { segments: [{ kind: 'text', value: '价格' }] }],
+          ...Array.from({ length: rows }, (_, ri) => [
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].productCode` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].price` }] },
+          ]),
+        ],
+        dataSource: 'items', printable: true,
+      }
+    }
+    // ★ 还原用户截图:4 张数据表,ft_1/ft_2 间有 ctrl(已有),ft_3 与 ft_4 之间无 ctrl 且紧邻
+    //   ft_3: top=280, height=30, 6 数据行 → userBottom=310
+    //   ft_4: top=315, height=30, 4 数据行 → 用户拖紧邻 ft_3,设计意图 gap = 315-310 = 5mm
+    // ★ 关键:ft_3 与 ft_4 之间无任何 ctrl → phase 2 内 phaseStream 为空
+    //   → phaseMaxDesignBot = ftUserTop(280),非 ftUserBottom(310)
+    //   → designGap = 315 - 280 = 35mm(应为 5mm)
+    //   → ft_4 真实位置 = ft_3 真实末底 + 35mm → 多出 30mm 空隙
+    const t1 = ft('t1', 0, 50, 4)        // userBottom=50
+    const t2 = ft('t2', 100, 50, 4)      // userBottom=150
+    // 一些 ctrl 在 ft_1 与 ft_2 之间(让 first phase 不空)
+    const txtA: AnyControl = { id: 'txtA', type: 'text', left: 10, top: 60, width: 60, height: 8, value: 'A', printable: true }
+    const txtB: AnyControl = { id: 'txtB', type: 'text', left: 80, top: 60, width: 60, height: 8, value: 'B', printable: true }
+    const t3 = ft('t3', 280, 30, 6)      // userBottom=310, 实际渲染约 60mm+
+    const t4 = ft('t4', 315, 30, 4)      // userTop=315,设计意图紧邻 ft_3,gap=5mm
+    const data = { items: Array.from({ length: 4 }, (_, i) => ({ productCode: `P${i}`, price: 100 + i })) }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, txtA, txtB, t2, t3, t4] }],
+      }},
+      data,
+      { measurer },
+    )
+    const step = result.metrics.bodyHeight
+    // 收集 ft_3 / ft_4 的真实位置(取末片的 pageIdx + rel bottom)
+    const placed: Record<string, { absTop: number; absBot: number }> = {}
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'table' && (n.id === 't3' || n.id === 't4')) {
+          const absBot = i * step + (n.top ?? 0) + n.height
+          const cur = placed[n.id]
+          if (!cur || absBot > cur.absBot) {
+            placed[n.id] = { absTop: i * step + (n.top ?? 0), absBot }
+          }
+        }
+      }
+    }
+    const t3Bot = placed.t3!.absBot
+    const t4Top = placed.t4!.absTop
+    const gap = t4Top - t3Bot
+    // ★ 设计意图 gap = 5mm (315-310),允许 ±5mm 浮动(避免精度抖动)
+    expect(gap, `ft_3 末底 → ft_4 顶 gap 应 ≤ 10mm (设计意图 5mm),实际=${gap.toFixed(2)}mm`).toBeLessThanOrEqual(10)
+  })
+})
