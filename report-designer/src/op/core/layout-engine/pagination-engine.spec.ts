@@ -2989,7 +2989,87 @@ function absTopOf(result: LayoutResult, id: string): number {
   return Number.NaN
 }
 
-describe('USER REPRO 2026-09-20: 用户截图场景(2 ft + 中间 ctrl 在 ft_2 设计区内)', () => {
+describe('USER REPRO 2026-09-20 第四轮:barcodes/ft_3 gap 在预览中比设计画布大(空隙)', () => {
+  // ★ 用户反馈:buy/sup/bar 与 ft_2 数据行不重叠后,barcodes 与 ft_3 在预览里的距离
+  //   比设计画布上的距离大,中间多出一段空白
+  // 设计:ft_2 在 [50, 110],barcodes 在 [135, 155],ft_3 在 [150, ...]
+  // 设计 gap:barcodes top → ft_3 top = 150 - 135 = 15mm
+  //   (barcodes 实际底 155 → ft_3 顶 150 = -5mm,几乎相接)
+  //   但 ft_2 实际渲染底可能远超 userBottom(因大量数据行)
+  //   → barcodes 候选 top = ft_2 真实末底 + (135-110)=25 → 远大于 ft_3 候选 top = 末底 + 40
+  //   → ft_3 反而在 barcodes 前面 OR barcodes 推到下一页,ft_3 留在本页,中间大空隙
+  it('★★★ 用户实测:barcodes 紧邻 ft_3,设计 gap=15mm → 预览 gap 不能大于 25mm(允许 page break 浮动)', async () => {
+    const measurer = createCjkMeasurer()
+    function ft(id: string, top: number, height: number, rowCount: number): AnyControl {
+      return {
+        id, type: 'table',
+        left: 10, top, width: 190, height,
+        columns: [
+          { id: 'c1', title: '项目', field: 'productCode', width: 60, align: 'center' },
+          { id: 'c2', title: '价格', field: 'price', width: 60, align: 'center' },
+          { id: 'c3', title: '结果', field: 'result', width: 60, align: 'center' },
+        ],
+        headerRows: 1,
+        cells: [
+          [
+              { segments: [{ kind: 'text', value: '项目' }] },
+              { segments: [{ kind: 'text', value: '价格' }] },
+              { segments: [{ kind: 'text', value: '结果' }] },
+            ],
+          ...Array.from({ length: rowCount }, (_, ri) => [
+            { segments: [{ kind: 'field', path: `items[${ri % 8}].productCode` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 8}].price` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 8}].result` }] },
+          ]),
+        ],
+        dataSource: 'items', printable: true,
+      }
+    }
+    // 还原用户场景:3 张数据表,ft_2 有大量数据行
+    const t1 = ft('t1', 0, 80, 6)         // userBottom=80
+    const t2 = ft('t2', 50, 60, 30)       // userBottom=110, 30 数据行
+    const t3 = ft('t3', 150, 80, 2)       // userTop=150
+    // 文本/文本 在 ft_1 与 ft_2 之间 gap
+    const txtA: AnyControl = { id: 'txtA', type: 'text', left: 10, top: 85, width: 60, height: 8, value: '文本A', printable: true }
+    const txtB: AnyControl = { id: 'txtB', type: 'text', left: 80, top: 85, width: 60, height: 8, value: '文本B', printable: true }
+    // buy/sup/bar 在 ft_2 与 ft_3 之间 gap [110, 150]:设计 top=135/135,barcodes 130
+    const buy: AnyControl = { id: 'buy', type: 'text', left: 10, top: 135, width: 60, height: 8, value: '订购方', printable: true }
+    const sup: AnyControl = { id: 'sup', type: 'text', left: 80, top: 135, width: 60, height: 8, value: '供货方', printable: true }
+    const bar1: AnyControl = { id: 'bar1', type: 'barcode', left: 10, top: 130, width: 60, height: 20, value: '0123', printable: true }
+    const bar2: AnyControl = { id: 'bar2', type: 'barcode', left: 80, top: 130, width: 60, height: 20, value: 'DEMO', printable: true }
+    const data = { items: Array.from({ length: 8 }, (_, i) => ({ productCode: `P${i}`, price: 100 + i, result: `R${i}` })) }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, txtA, txtB, t2, buy, sup, bar1, bar2, t3] }],
+      }},
+      data,
+      { measurer },
+    )
+    const step = result.metrics.bodyHeight
+    // 按 page+top 收集所有 ctrl 与 ft
+    const placed: Record<string, { absTop: number; absBot: number; pageIdx: number }> = {}
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'control') placed[n.id] = { absTop: i * step + (n.top ?? 0), absBot: i * step + (n.top ?? 0) + n.height, pageIdx: i }
+        if (n.kind === 'table') {
+          const cur = placed[n.id]
+          const absBot = i * step + (n.top ?? 0) + n.height
+          if (!cur || absBot > cur.absBot) {
+            placed[n.id] = { absTop: i * step + (n.top ?? 0), absBot, pageIdx: i }
+          }
+        }
+      }
+    }
+    // ★ 关键断言:barcodes 必须落在 ft_3 之前(同一 page 或前一 page),且间距 ≤ 5mm
+    //   设计 gap ≈ 0mm (bar.bot=150 = t3.top=150),允许 ±5mm 浮动
+    for (const id of ['bar1', 'bar2']) {
+      const bar = placed[id]!
+      const ft3 = placed.t3!
+      expect(ft3.absTop, `ft_3 must be after barcodes ${id}`).toBeGreaterThanOrEqual(bar.absBot - 1)
+      const gap = ft3.absTop - bar.absBot
+      expect(gap, `barcodes ${id} to ft_3 gap should be ≤ 5mm (设计 ≈ 0mm,允许 ±5mm 浮动)`).toBeLessThanOrEqual(5)
+    }
+  })
   // ★ 用户 2026-09-20 二次反馈:画布存在 3 张及以上数据表时,表二与表三之间的 ctrl 位置异常
   // ★ 关键:ctrl 在 ft_2 userBottom 与 ft_3 userTop 之间的 gap 内(不在 ft_2 设计区内)
   // ★ 当前修复 (e5fd78f) 只 defer「在 ft 设计区内」的 ctrl → gap 内 ctrl 走 first phase,

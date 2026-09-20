@@ -1536,6 +1536,13 @@ export async function layout(
     // 上一阶段末底(绝对坐标)
     let prevLastPageIdx = tableLastPage
     let prevLastBottomRel = skeleton.lastBottom
+    // ★ 2026-09-20 三表场景 v2:phase 末尾追踪最后一个 ctrl 的设计底,
+    //   下一 phase 的 designGap 用它(而非 prevFtUserBottom)作参考。
+    //   原因:cursorAbsTop = phaseCursorAbsBottom = 最后一个 ctrl 的绝对末底,
+    //   如果 designGap 还按 prevFtUserBottom 算,会把「ctrl 设计底 - prev ft 设计底」这段
+    //   重复加到 ft_(i+1) 之后 → 预览里出现设计画布上没有的空白间隙。
+    //   初值 = ft_1 的 userBottom(phase 1 没前一 multi-flow phase,回退到 ft_1 userBottom)。
+    let lastGapDesignBot = toMm(flowTables[0]!.top, unit) + toMm(flowTables[0]!.height, unit)
 
     // 第一阶段已处理的 appendixBelow 的 grid id 集合(避免 multi-flow 重复处理)
     // ★ bug A/B 修复:与 text 同语义 —— 「位于最后一张 ft 下方」的 appendix grid 在
@@ -1558,18 +1565,23 @@ export async function layout(
 
     for (let phaseIdx = 1; phaseIdx < flowTables.length; phaseIdx++) {
       const ft = flowTables[phaseIdx]!
-      const prevFt = flowTables[phaseIdx - 1]!
       const pre = prebuiltModels.get(ft.id)!
       if (!pre) continue  // defensive
 
       const ftUserTop = toMm(ft.top, unit)
       const ftUserHeight = toMm(ft.height, unit)
       const ftUserBottom = ftUserTop + ftUserHeight
-      const prevFtUserBottom = toMm(prevFt.top, unit) + toMm(prevFt.height, unit)
 
-      // 设计 gap:第 i 张 ft 在画布上离第 i-1 张 ft 的 userBottom 的距离
+      // 设计 gap:第 i 张 ft 在画布上离前一参考的 userBottom 的距离
       // —— 用户在画布上拖出的相对 gap,渲染时尽量保留。
-      const designGap = ftUserTop - prevFtUserBottom
+      // ★ 2026-09-20 三表场景 v2 修复:参考点用 lastGapDesignBot(前一 phase 放的最后一个 ctrl 的设计底),
+      //   而非 prevFtUserBottom(前一 ft 的设计底)。
+      //   因为 cursorAbsTop = phaseCursorAbsBottom = 最后一个 ctrl 的绝对末底,
+      //   如果 designGap 还用 prevFtUserBottom 算,就会把「prev ft 设计底到 ctrl 设计底」这段距离重复加一遍,
+      //   → ft_(i+1) 落在最后 ctrl 之后过多,出现设计画布上没有的空白间隙。
+      //   改用 lastGapDesignBot:ft_(i+1) = lastCtrl_absBot + (ftUserTop - lastGapDesignBot) = lastCtrl_absBot + (gap 设计意图)
+      //   保留 lastCtrl 到 ft_(i+1) 的设计距离。
+      const designGap = ftUserTop - lastGapDesignBot
 
       // 上一阶段末底绝对坐标 + 设计 gap = 当前 ft 的目标绝对 top
       const cursorAbsTop = prevLastPageIdx * bodyStepMm(metrics) + prevLastBottomRel
@@ -1807,6 +1819,22 @@ export async function layout(
       // 更新 cursor 到此 phase 末底
       prevLastPageIdx = Math.max(subLastPageIdx, Math.floor(phaseCursorAbsBottom / bodyStepMm(metrics)))
       prevLastBottomRel = phaseCursorAbsBottom - prevLastPageIdx * bodyStepMm(metrics)
+
+      // ★ 2026-09-20 三表场景 v2:追踪此 phase 放的最后一个 ctrl 的设计底,
+      //   下一 phase 用它替代 prevFtUserBottom 作为 designGap 参考,保留 lastCtrl 到 ft_(i+1) 的设计距离
+      //   默认值 = ft.userTop(若 phase 内无 gap ctrl,则 lastGapDesignBot = ft.userTop,与原公式等价:
+      //   ft_(i+1).userTop - ft_i.userTop 等于 ft_i 与 ft_(i+1) 之间的设计距离)
+      let phaseMaxDesignBot = ftUserTop
+      for (const item of phaseStream) {
+        if (item.kind === 'text') {
+          const itemBot = toMm(item.control.top, unit) + toMm(item.control.height, unit)
+          if (itemBot > phaseMaxDesignBot) phaseMaxDesignBot = itemBot
+        } else {
+          const itemBot = toMm(item.lc.top, unit) + toMm(item.lc.height ?? 0, unit)
+          if (itemBot > phaseMaxDesignBot) phaseMaxDesignBot = itemBot
+        }
+      }
+      lastGapDesignBot = phaseMaxDesignBot
 
       // totalPages 取 max
       if (prevLastPageIdx + 1 > totalPages) {
