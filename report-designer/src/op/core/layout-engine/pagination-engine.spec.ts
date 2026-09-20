@@ -2943,3 +2943,118 @@ describe('vmerge 跨页续行 anchor (Path B: paginateFlowTable 注入)', () => 
     expect(slice!.rows[2]!.cells.some((c) => c.consumed)).toBe(true)
   })
 })
+
+/* ===================================================================
+ * 2026-09-20 修复:multi-flow 中间 ft 设计区内 below 控件不与 ft 数据行重叠
+ *
+ * 根因:first phase candidateTop = absoluteLastBottom(ft_1 真实末底) + designGap
+ *      只感知 ft_1 真实末底,不感知 ft_2/ft_3 等中间 ft 的实际渲染起点。
+ *      当 ctrl designTop 落入 ft_N 设计区(ft_N 用户设计高度不足),first phase
+ *      把 ctrl 推到 ft_N 数据行区域内 → 视觉重叠。
+ *
+ * 修复:
+ *   1. first phase defer 判定扩到中间 ft 设计区(L1146-1162)
+ *   2. multi-flow phaseTextStream/phaseGridStream 过滤用 ftUserTop 而非 ftUserBottom(L1524-1543)
+ *   3. cDesignGap 钳 0(L1613)
+ *
+ * 期望:3 个 ctrl 不与 ft_2 数据行重叠(ctrl 真实 top >= ft_2 真实末底)
+ *      同 designTop 兄弟必须同行(v6 group anchor 共享)
+ * =================================================================== */
+
+function lastAbsBottomOf(result: LayoutResult, id: string): number {
+  const step = result.metrics.bodyHeight
+  let max = 0
+  for (let i = 0; i < result.pages.length; i++) {
+    const page = result.pages[i]!
+    for (const n of page.body as any[]) {
+      if (n.kind === 'table' && n.id === id) {
+        const absBottom = i * step + (n.top ?? 0) + n.height
+        if (absBottom > max) max = absBottom
+      }
+    }
+  }
+  return max
+}
+
+function absTopOf(result: LayoutResult, id: string): number {
+  const step = result.metrics.bodyHeight
+  for (let i = 0; i < result.pages.length; i++) {
+    const page = result.pages[i]!
+    for (const n of page.body as any[]) {
+      if (n.kind === 'control' && n.id === id) {
+        return i * step + (n.top ?? 0)
+      }
+    }
+  }
+  return Number.NaN
+}
+
+describe('layout —— 2026-09-20 修复:multi-flow 中间 ft 设计区内 below 控件不被 ft 数据行覆盖', () => {
+  // ★ inline helper:在该 describe 内独立构造 ft(避免引用其他 describe 的 makeTable)
+  function makeFt(id: string, top: number, height: number, rowCount: number): AnyControl {
+    return {
+      id, type: 'table',
+      left: 10, top, width: 190, height,
+      columns: [{ id: 'c1', title: '名', field: 'productCode', width: 60, align: 'center' }],
+      headerRows: 1,
+      cells: [
+        [{ segments: [{ kind: 'text', value: '名' }] }],
+        ...Array.from({ length: rowCount }, () => [
+          { segments: [{ kind: 'field', path: 'items[0].productCode' }] },
+        ]),
+      ],
+      dataSource: 'items', printable: true,
+    }
+  }
+
+  it('REPRO: ctrl designTop 落入 ft_2 设计区 → ctrl 真实 top >= ft_2 真实末底 + 同 y 兄弟同行', async () => {
+    const measurer = createCjkMeasurer()
+    const table1 = makeFt('t1', 50, 40, 3)  // userBottom=90
+    const table2 = makeFt('t2', 150, 30, 5)  // userBottom=180, 设计高度 30mm 偏小,实际渲染 ~50mm
+    // ★ 3 个 ctrl: designTop 170/170/175 都在 ft_2 设计区 [150, 180] 内
+    const ctrl1a: AnyControl = { id: 'm1a', type: 'text', left: 10, top: 170, width: 60, height: 8, value: '订购方:李明', printable: true }
+    const ctrl1b: AnyControl = { id: 'm1b', type: 'text', left: 80, top: 170, width: 60, height: 8, value: '供货商:德之馨', printable: true }
+    const ctrl2a: AnyControl = { id: 'm2a', type: 'barcode', left: 10, top: 175, width: 60, height: 20, value: '0123456', printable: true }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [table1, table2, ctrl1a, ctrl1b, ctrl2a] }],
+      }},
+      makeData(3),
+      { measurer },
+    )
+    // ft_2 真实末底(5 行实际渲染约 50mm,ft_2 设计顶 150 → 末底 ~200mm)
+    const ft2AbsBottom = lastAbsBottomOf(result, 't2')
+    expect(ft2AbsBottom).toBeGreaterThan(0)
+    // ★ 关键断言:3 个 ctrl 真实 top 必须 >= ft_2 真实末底(不与数据行重叠)
+    //   修复前:candidateTop = 77.54 + (170-90) = 157.54,落在 ft_2 数据行 [137.54, 165.09] 内
+    //   修复后:candidateTop = subAbsoluteLastBottom + max(0, 170-180) = subAbsoluteLastBottom
+    const topA = absTopOf(result, 'm1a')
+    const topB = absTopOf(result, 'm1b')
+    const topBarcode = absTopOf(result, 'm2a')
+    expect(topA).toBeGreaterThanOrEqual(ft2AbsBottom - 0.5)
+    expect(topB).toBeGreaterThanOrEqual(ft2AbsBottom - 0.5)
+    expect(topBarcode).toBeGreaterThanOrEqual(ft2AbsBottom - 0.5)
+    // 同 designTop 兄弟必须同行(v6 group anchor 共享,差 < 0.001mm)
+    expect(Math.abs(topA - topB)).toBeLessThan(0.001)
+  })
+
+  it('REPRO 回归:ctrl 在 ft_1 下方(不在任何中间 ft 设计区) → 走原 first phase phaseStream → 零回归', async () => {
+    const measurer = createCjkMeasurer()
+    const table1 = makeFt('t1', 50, 40, 3)  // userBottom=90
+    const table2 = makeFt('t2', 250, 40, 3)  // userBottom=290
+    // ★ ctrl top=200 在 ft_1 userBottom=90 下方,不在 ft_2 设计区 [250, 290] 内
+    //   → 走原 first phase phaseStream → 旧路径生效,不动
+    const ctrl: AnyControl = { id: 'mid', type: 'text', left: 10, top: 200, width: 60, height: 8, value: '中转', printable: true }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [table1, table2, ctrl] }],
+      }},
+      makeData(3),
+      { measurer },
+    )
+    // ctrl 必须渲染(可能在 t1 末底之后)
+    const ctrlAbsTop = absTopOf(result, 'mid')
+    expect(ctrlAbsTop).toBeGreaterThan(0)
+    expect(Number.isNaN(ctrlAbsTop)).toBe(false)
+  })
+})

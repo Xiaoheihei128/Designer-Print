@@ -1149,15 +1149,35 @@ export async function layout(
       if (c.type === 'labelgrid') continue  // 防御性:plan.below 里不会有,但跳过以防
       if (c.type === 'table') continue  // static table / 后续 flow table 由 belowStatic / multi-flow 处理
       const cTop = toMm(c.top, unit)
-      // ★ defer 到 multi-flow 最后阶段(对应最后一张 ft)
-      if (flowTables.length > 1 && cTop >= lastFtUserBottom - EPS) continue
+      // ★ defer 到 multi-flow(对应"上方的 ft")
+      //   - 在最后一张 ft 之后 → 让最后 phase 处理(原 v6 修复)
+      //   - 在中间 ft 设计区内(ftTop ≤ cTop < ftTop + ftHeight) → 让该 ft 的 phase 处理,
+      //     phase loop 用 cDesignGap = max(0, top - ftUserBottom) 推到 ft 真实末底后(2026-09-20 修复)
+      //   - 单表场景 (flowTables.length === 1) 整个 if 不进 → 行为零回归
+      if (flowTables.length > 1) {
+        if (cTop >= lastFtUserBottom - EPS) continue
+        const inMidFt = flowTables.some((ft) => {
+          const ftT = toMm(ft.top, unit)
+          const ftB = ftT + toMm(ft.height, unit)
+          return cTop >= ftT - EPS && cTop < ftB - EPS
+        })
+        if (inMidFt) continue
+      }
       phaseStream.push({ kind: 'text', control: c, designTop: cTop })
     }
     // 2) appendix grid:从 appendixBelow 取(已按 lc.top >= userTableBottom 过滤)
     for (const lc of appendixBelow) {
       const lcTop = toMm(lc.top, unit)
-      // ★ defer 到 multi-flow 最后阶段(对应最后一张 ft),与 text defer 同语义
-      if (flowTables.length > 1 && lcTop >= lastFtUserBottom - EPS) continue
+      // ★ defer 到 multi-flow(对应"上方的 ft"),与 text defer 同语义(2026-09-20 修复)
+      if (flowTables.length > 1) {
+        if (lcTop >= lastFtUserBottom - EPS) continue
+        const inMidFt = flowTables.some((ft) => {
+          const ftT = toMm(ft.top, unit)
+          const ftB = ftT + toMm(ft.height, unit)
+          return lcTop >= ftT - EPS && lcTop < ftB - EPS
+        })
+        if (inMidFt) continue
+      }
       phaseStream.push({ kind: 'grid', lc, designTop: lcTop })
     }
     phaseStream.sort((a, b) => a.designTop - b.designTop)
@@ -1449,7 +1469,16 @@ export async function layout(
     )
     for (const { control } of belowOffsets) {
       const cTop = toMm(control.top, unit)
-      if (cTop >= multiLastFtUserBottom - EPS) continue  // deferred,让 multi-flow 接管
+      // ★ 2026-09-20 修复:与 first phase defer 判定(line 1146-1162)对齐 —
+      //   "在最后一张 ft 之后" + "在中间 ft 设计区内" 的 ctrl 都 defer 到 multi-flow 接管,
+      //   不能加入 processedBelowIds(否则 phase loop 会跳过,导致 ctrl 永远不渲染)。
+      if (cTop >= multiLastFtUserBottom - EPS) continue
+      const inMidFt = flowTables.some((ft) => {
+        const ftT = toMm(ft.top, unit)
+        const ftB = ftT + toMm(ft.height, unit)
+        return cTop >= ftT - EPS && cTop < ftB - EPS
+      })
+      if (inMidFt) continue
       processedBelowIds.add(control.id)
     }
     for (const t of plan.below) {
@@ -1527,7 +1556,10 @@ export async function layout(
           if (c.type === 'table') return false  // 后续 ft 由下一阶段处理,这里只放 text/image
           if (c.type === 'zone' || c.type === 'labelgrid') return false
           const top = toMm(c.top, unit)
-          return top >= ftUserBottom - EPS && top < nextFtUserTop - EPS
+          // ★ 2026-09-20 修复:覆盖「在 ft 设计区内」的 ctrl。first phase 已知不处理这些,
+          //   此处让 cDesignGap = max(0, top - ftUserBottom) 钳 0 把 ctrl 推到 ft 真实末底后
+          //   (避免与 ft 数据行重叠)。用 ftUserTop 而非 ftUserBottom 作下限 = 等价「ft 设计顶起」。
+          return top >= ftUserTop - EPS && top < nextFtUserTop - EPS
         })
         .sort((a, b) => toMm(a.top, unit) - toMm(b.top, unit))
 
@@ -1537,7 +1569,8 @@ export async function layout(
         if (lc.mode !== 'appendix') continue
         if (firstPhaseGridIds.has(lc.id)) continue  // 第一阶段已处理
         const lcTop = toMm(lc.top, unit)
-        if (lcTop < ftUserBottom - EPS) continue
+        // ★ 2026-09-20 修复:与 text 同语义,允许「在 ft 设计区内」的 grid 进入 phaseStream。
+        if (lcTop < ftUserTop - EPS) continue
         if (lcTop >= nextFtUserTop - EPS) continue
         phaseGridStream.push(lc)
       }
@@ -1610,7 +1643,12 @@ export async function layout(
           // ★ 修法:max(物理 cursor, 真实子流末底 + 设计 gap)
           // 与第一阶段公式一致,避免 cDelta = control.top - ftUserBottom 把用户
           // 设计间距累积成物理偏差,以及 page 跨越时控件与上方真实正文末不连续。
-          const cDesignGap = toMm(c.top, unit) - ftUserBottom
+          // ★ 2026-09-20 修复:钳 0 让 ctrl 落 ft 真实末底之后。
+          //   当 ctrl designTop < ftUserBottom(ctrl 在 ft 设计区内),
+          //   cDesignGap = ctrl.top - ftUserBottom 为负数 → cCandidateTop < subAbsoluteLastBottom
+          //   → ctrl 被推到 ft 数据行体内造成重叠。Math.max(0, ...) 让负 gap 等同 gap=0,
+          //   cCandidateTop = subAbsoluteLastBottom(ft 真实末底),保证 ctrl 不与 ft 数据行重叠。
+          const cDesignGap = Math.max(0, toMm(c.top, unit) - ftUserBottom)
           const cCandidateTop = subAbsoluteLastBottom + cDesignGap
           // ★ 跨页钳制(multi-flow 补齐,等价于第一阶段 line 994-996):
           //   防止 designGap 巨大时 itemStartAbsTop 跳到很远之后页,留下中间空白页。
