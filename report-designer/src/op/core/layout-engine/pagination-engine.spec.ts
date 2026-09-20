@@ -2990,6 +2990,74 @@ function absTopOf(result: LayoutResult, id: string): number {
 }
 
 describe('USER REPRO 2026-09-20: 用户截图场景(2 ft + 中间 ctrl 在 ft_2 设计区内)', () => {
+  // ★ 用户 2026-09-20 二次反馈:画布存在 3 张及以上数据表时,表二与表三之间的 ctrl 位置异常
+  // ★ 关键:ctrl 在 ft_2 userBottom 与 ft_3 userTop 之间的 gap 内(不在 ft_2 设计区内)
+  // ★ 当前修复 (e5fd78f) 只 defer「在 ft 设计区内」的 ctrl → gap 内 ctrl 走 first phase,
+  //   锚到 ft_1,会被 ft_2 实际渲染底覆盖 → 这是用户报的问题
+  it('★★★ 用户实测 3 表 gap 场景:ctrl 在 ft_2 与 ft_3 之间(不在 ft_2 设计区) → 必须落 ft_2 真实末底之后', async () => {
+    const measurer = createCjkMeasurer()
+    function ft(id: string, top: number, height: number, rows: number): AnyControl {
+      return {
+        id, type: 'table',
+        left: 10, top, width: 190, height,
+        columns: [
+          { id: 'c1', title: '名', field: 'productCode', width: 60, align: 'center' },
+          { id: 'c2', title: '价', field: 'price', width: 60, align: 'center' },
+        ],
+        headerRows: 1,
+        cells: [
+          [{ segments: [{ kind: 'text', value: '名' }] }, { segments: [{ kind: 'text', value: '价' }] }],
+          ...Array.from({ length: rows }, (_, ri) => [
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].productCode` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].price` }] },
+          ]),
+        ],
+        dataSource: 'items', printable: true,
+      }
+    }
+    // ft_1: top=0, height=80, 6 数据行 → 真实末底 ~80mm
+    // ft_2: top=150, height=60, 25 数据行 → 设计底 210, 实际渲染约 25*8=200mm+header → 末底 ≈ 280-300mm
+    // ★ 关键:ft_2 实际末底必须 > 230(buy 设计 top),这样若 ctrl 仍按 ft_1 锚 230 → 落在 ft_2 数据行内
+    // ft_3: top=400, height=80, 2 数据行 → 设计底 480
+    // ★ ctrl 在 ft_2 设计底(210)与 ft_3 设计顶(400)之间的 gap [210, 400] 内
+    const t1 = ft('t1', 0, 80, 6)
+    const t2 = ft('t2', 150, 60, 25)
+    const t3 = ft('t3', 400, 80, 2)
+    // 文本/文本 在 ft_1 与 ft_2 之间(在 gap [80, 150] 内 → 不应 defer,first phase 处理)
+    const txtA: AnyControl = { id: 'txtA', type: 'text', left: 10, top: 85, width: 60, height: 8, value: 'A', printable: true }
+    const txtB: AnyControl = { id: 'txtB', type: 'text', left: 80, top: 85, width: 60, height: 8, value: 'B', printable: true }
+    // ★ buy/sup/bar 在 ft_2 与 ft_3 之间 gap [210, 400] 内,设计 top=230
+    const buy: AnyControl = { id: 'buy', type: 'text', left: 10, top: 230, width: 60, height: 8, value: '订购方', printable: true }
+    const sup: AnyControl = { id: 'sup', type: 'text', left: 80, top: 230, width: 60, height: 8, value: '供货方', printable: true }
+    const bar1: AnyControl = { id: 'bar1', type: 'barcode', left: 10, top: 260, width: 60, height: 20, value: '0123', printable: true }
+    const bar2: AnyControl = { id: 'bar2', type: 'barcode', left: 80, top: 260, width: 60, height: 20, value: 'DEMO', printable: true }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, txtA, txtB, t2, buy, sup, bar1, bar2, t3] }],
+      }},
+      makeData(25),
+      { measurer },
+    )
+    const step = result.metrics.bodyHeight
+    const tops: Record<string, number> = {}
+    let ft2Bot = 0, ft3Top = Number.POSITIVE_INFINITY
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'control') tops[n.id] = i * step + (n.top ?? 0)
+        if (n.kind === 'table' && n.id === 't2') {
+          ft2Bot = Math.max(ft2Bot, i * step + (n.top ?? 0) + n.height)
+        }
+        if (n.kind === 'table' && n.id === 't3') {
+          ft3Top = Math.min(ft3Top, i * step + (n.top ?? 0))
+        }
+      }
+    }
+    // ★ 关键断言:buy/sup/bar 必须落在 ft_2 真实末底之后(不与 ft_2 数据行重叠)
+    for (const id of ['buy', 'sup', 'bar1', 'bar2']) {
+      expect(tops[id], `ctrl ${id} should not overlap ft_2 actual bottom`).toBeGreaterThanOrEqual(ft2Bot - 0.5)
+      expect(tops[id], `ctrl ${id} should be before ft_3`).toBeLessThan(ft3Top + 0.5)
+    }
+  })
   // ★ 真实用户截图场景:表 2 设计区大,但行数很少,控件挤进 ft_2 设计区
   // 设计:表 2 设计底=170,实际渲染底≈185(因大行高),控件设计 top=140 在 ft_2 设计区 [100, 170] 内
   // 期望:ctrl 真实 top >= 185(ft_2 实际末底),不与 ft_2 数据行重叠

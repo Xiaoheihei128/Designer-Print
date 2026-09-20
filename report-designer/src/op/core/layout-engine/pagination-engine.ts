@@ -1153,15 +1153,33 @@ export async function layout(
       //   - 在最后一张 ft 之后 → 让最后 phase 处理(原 v6 修复)
       //   - 在中间 ft 设计区内(ftTop ≤ cTop < ftTop + ftHeight) → 让该 ft 的 phase 处理,
       //     phase loop 用 cDesignGap = max(0, top - ftUserBottom) 推到 ft 真实末底后(2026-09-20 修复)
+      //   - 在 ft_i 与 ft_(i+1) 之间的 gap 内(i ≥ 1) → 让 ft_i 的 phase 处理,
+      //     candidateTop = ft_i 真实末底 + (top - ft_i userBottom),正确锚到 ft_i(2026-09-20 三表场景)
+      //     例: buy/sup/bar 在 ft_2 与 ft_3 之间 → 锚到 ft_2 真实末底,不再锚 ft_1 → 不再被 ft_2 数据行覆盖
+      //   - ft_1 下方 gap(ft_1 userBottom 与 ft_2 userTop 之间)由 first phase 原路径处理,
+      //     用 ft_1 实际末底 + (top - ft_1 userBottom) → 锚到 ft_1 是正确的
       //   - 单表场景 (flowTables.length === 1) 整个 if 不进 → 行为零回归
       if (flowTables.length > 1) {
         if (cTop >= lastFtUserBottom - EPS) continue
-        const inMidFt = flowTables.some((ft) => {
-          const ftT = toMm(ft.top, unit)
-          const ftB = ftT + toMm(ft.height, unit)
-          return cTop >= ftT - EPS && cTop < ftB - EPS
-        })
-        if (inMidFt) continue
+        let shouldDefer = false
+        for (let i = 1; i < flowTables.length; i++) {
+          const ftT = toMm(flowTables[i].top, unit)
+          const ftB = ftT + toMm(flowTables[i].height, unit)
+          // ctrl 在 ft_i 设计区内(原 inMidFt 行为)
+          if (cTop >= ftT - EPS && cTop < ftB - EPS) {
+            shouldDefer = true
+            break
+          }
+          // ★ NEW (2026-09-20 三表场景):ctrl 在 ft_i 与 ft_(i+1) 之间的 gap 内(i < N-1)
+          if (i < flowTables.length - 1) {
+            const nextFtT = toMm(flowTables[i + 1]!.top, unit)
+            if (cTop >= ftB - EPS && cTop < nextFtT - EPS) {
+              shouldDefer = true
+              break
+            }
+          }
+        }
+        if (shouldDefer) continue
       }
       phaseStream.push({ kind: 'text', control: c, designTop: cTop })
     }
@@ -1169,14 +1187,28 @@ export async function layout(
     for (const lc of appendixBelow) {
       const lcTop = toMm(lc.top, unit)
       // ★ defer 到 multi-flow(对应"上方的 ft"),与 text defer 同语义(2026-09-20 修复)
+      //   2026-09-20 三表场景扩展:同时 defer ft_i 与 ft_(i+1) 之间的 gap,锚到 ft_i
       if (flowTables.length > 1) {
         if (lcTop >= lastFtUserBottom - EPS) continue
-        const inMidFt = flowTables.some((ft) => {
-          const ftT = toMm(ft.top, unit)
-          const ftB = ftT + toMm(ft.height, unit)
-          return lcTop >= ftT - EPS && lcTop < ftB - EPS
-        })
-        if (inMidFt) continue
+        let shouldDefer = false
+        for (let i = 1; i < flowTables.length; i++) {
+          const ftT = toMm(flowTables[i].top, unit)
+          const ftB = ftT + toMm(flowTables[i].height, unit)
+          // ctrl 在 ft_i 设计区内(原 inMidFt 行为)
+          if (lcTop >= ftT - EPS && lcTop < ftB - EPS) {
+            shouldDefer = true
+            break
+          }
+          // ★ NEW (2026-09-20 三表场景):ctrl 在 ft_i 与 ft_(i+1) 之间的 gap 内(i < N-1)
+          if (i < flowTables.length - 1) {
+            const nextFtT = toMm(flowTables[i + 1]!.top, unit)
+            if (lcTop >= ftB - EPS && lcTop < nextFtT - EPS) {
+              shouldDefer = true
+              break
+            }
+          }
+        }
+        if (shouldDefer) continue
       }
       phaseStream.push({ kind: 'grid', lc, designTop: lcTop })
     }
@@ -1469,16 +1501,30 @@ export async function layout(
     )
     for (const { control } of belowOffsets) {
       const cTop = toMm(control.top, unit)
-      // ★ 2026-09-20 修复:与 first phase defer 判定(line 1146-1162)对齐 —
-      //   "在最后一张 ft 之后" + "在中间 ft 设计区内" 的 ctrl 都 defer 到 multi-flow 接管,
+      // ★ 2026-09-20 修复:与 first phase defer 判定(line 1146-1162, 1172-1182)对齐 —
+      //   "在最后一张 ft 之后" + "在中间 ft 设计区内" + "在 ft gap 内(i ≥ 1)" 的 ctrl 都 defer 到 multi-flow 接管,
       //   不能加入 processedBelowIds(否则 phase loop 会跳过,导致 ctrl 永远不渲染)。
+      //   三表场景:buy/sup/bar 在 ft_2 与 ft_3 之间(gap)→ 让 multi-flow phase 1 用 ft_2 真实末底锚定。
       if (cTop >= multiLastFtUserBottom - EPS) continue
-      const inMidFt = flowTables.some((ft) => {
-        const ftT = toMm(ft.top, unit)
-        const ftB = ftT + toMm(ft.height, unit)
-        return cTop >= ftT - EPS && cTop < ftB - EPS
-      })
-      if (inMidFt) continue
+      let shouldDefer = false
+      for (let i = 1; i < flowTables.length; i++) {
+        const ftT = toMm(flowTables[i].top, unit)
+        const ftB = ftT + toMm(flowTables[i].height, unit)
+        // ctrl 在 ft_i 设计区内(原 inMidFt 行为)
+        if (cTop >= ftT - EPS && cTop < ftB - EPS) {
+          shouldDefer = true
+          break
+        }
+        // ★ NEW (2026-09-20 三表场景):ctrl 在 ft_i 与 ft_(i+1) 之间的 gap 内(i < N-1)
+        if (i < flowTables.length - 1) {
+          const nextFtT = toMm(flowTables[i + 1]!.top, unit)
+          if (cTop >= ftB - EPS && cTop < nextFtT - EPS) {
+            shouldDefer = true
+            break
+          }
+        }
+      }
+      if (shouldDefer) continue
       processedBelowIds.add(control.id)
     }
     for (const t of plan.below) {
