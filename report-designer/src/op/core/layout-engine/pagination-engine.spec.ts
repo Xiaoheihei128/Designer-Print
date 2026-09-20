@@ -2989,6 +2989,268 @@ function absTopOf(result: LayoutResult, id: string): number {
   return Number.NaN
 }
 
+describe('USER REPRO 2026-09-20: 用户截图场景(2 ft + 中间 ctrl 在 ft_2 设计区内)', () => {
+  // ★ 真实用户截图场景:表 2 设计区大,但行数很少,控件挤进 ft_2 设计区
+  // 设计:表 2 设计底=170,实际渲染底≈185(因大行高),控件设计 top=140 在 ft_2 设计区 [100, 170] 内
+  // 期望:ctrl 真实 top >= 185(ft_2 实际末底),不与 ft_2 数据行重叠
+  it('★★ 用户截图 1:1:3 ft + ft_2 设计底 170 + ctrl 在 ft_2 设计区内(140)', async () => {
+    const measurer = createCjkMeasurer()
+    function ft(id: string, top: number, height: number, rows: number): AnyControl {
+      return {
+        id, type: 'table',
+        left: 10, top, width: 190, height,
+        columns: [
+          { id: 'c1', title: '项目', field: 'productCode', width: 60, align: 'center' },
+          { id: 'c2', title: '价格', field: 'price', width: 60, align: 'center' },
+          { id: 'c3', title: '结果', field: 'result', width: 60, align: 'center' },
+        ],
+        headerRows: 1,
+        cells: [
+          [
+            { segments: [{ kind: 'text', value: '项目' }] },
+            { segments: [{ kind: 'text', value: '价格' }] },
+            { segments: [{ kind: 'text', value: '结果' }] },
+          ],
+          ...Array.from({ length: rows }, (_, ri) => [
+            { segments: [{ kind: 'field', path: `items[${ri % 8}].productCode` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 8}].price` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 8}].result` }] },
+          ]),
+        ],
+        dataSource: 'items', printable: true,
+      }
+    }
+    // ft_1: top=0, height=80, 6 数据行,设计底 80
+    // ft_2: top=100, height=70, 6 数据行,设计底 170(大设计区)
+    // ft_3: top=350, height=80, 2 数据行,设计底 430
+    const t1 = ft('t1', 0, 80, 6)
+    const t2 = ft('t2', 100, 70, 6)
+    const t3 = ft('t3', 350, 80, 2)
+    // 文本/文本 在 ft_1 与 ft_2 之间(在 ft_1 userBottom=80 下方,ft_2 userTop=100 上方 → 不在 ft 设计区)
+    const txtA: AnyControl = { id: 'txtA', type: 'text', left: 10, top: 85, width: 60, height: 8, value: '文本A', printable: true }
+    const txtB: AnyControl = { id: 'txtB', type: 'text', left: 80, top: 85, width: 60, height: 8, value: '文本B', printable: true }
+    // ★ buy/sup/bar 在 ft_2 设计区 [100, 170] 内(top=140,150 — 都在 170 以内)
+    const buy: AnyControl = { id: 'buy', type: 'text', left: 10, top: 140, width: 60, height: 8, value: '订购方', printable: true }
+    const sup: AnyControl = { id: 'sup', type: 'text', left: 80, top: 140, width: 60, height: 8, value: '供货方', printable: true }
+    const bar1: AnyControl = { id: 'bar1', type: 'barcode', left: 10, top: 150, width: 60, height: 20, value: '0123', printable: true }
+    const bar2: AnyControl = { id: 'bar2', type: 'barcode', left: 80, top: 150, width: 60, height: 20, value: 'DEMO', printable: true }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, txtA, txtB, t2, buy, sup, bar1, bar2, t3] }],
+      }},
+      { items: Array.from({ length: 8 }, (_, i) => ({ productCode: `P${i}`, price: 100 + i, result: `R${i}` })) },
+      { measurer },
+    )
+    const step = result.metrics.bodyHeight
+    const tops: Record<string, number> = {}
+    let ft2Bot = 0, ft3Top = Number.POSITIVE_INFINITY
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'control') tops[n.id] = i * step + (n.top ?? 0)
+        if (n.kind === 'table' && n.id === 't2') {
+          ft2Bot = Math.max(ft2Bot, i * step + (n.top ?? 0) + n.height)
+        }
+        if (n.kind === 'table' && n.id === 't3') {
+          ft3Top = Math.min(ft3Top, i * step + (n.top ?? 0))
+        }
+      }
+    }
+    for (const id of ['buy', 'sup', 'bar1', 'bar2']) {
+      expect(tops[id], `ctrl ${id} should not overlap ft_2 data rows`).toBeGreaterThanOrEqual(ft2Bot - 0.5)
+      expect(tops[id], `ctrl ${id} should be before ft_3`).toBeLessThan(ft3Top + 0.5)
+    }
+  })
+  // ★ 用户场景:3 张数据表 + 中间 ctrl(订购方/供货方/条形码)在 ft_2 设计区内
+  it('★★ 用户实测 3-ft 场景:ft_2 设计区内 ctrl(buy/sup/bar)在 ft_2 末底后', async () => {
+    const measurer = createCjkMeasurer()
+    function ft3(id: string, top: number, height: number, rows: number): AnyControl {
+      return {
+        id, type: 'table',
+        left: 10, top, width: 190, height,
+        columns: [
+          { id: 'c1', title: '名', field: 'productCode', width: 60, align: 'center' },
+          { id: 'c2', title: '价', field: 'price', width: 60, align: 'center' },
+        ],
+        headerRows: 1,
+        cells: [
+          [{ segments: [{ kind: 'text', value: '名' }] }, { segments: [{ kind: 'text', value: '价' }] }],
+          ...Array.from({ length: rows }, (_, ri) => [
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].productCode` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].price` }] },
+          ]),
+        ],
+        dataSource: 'items', printable: true,
+      }
+    }
+    const t1 = ft3('t1', 0, 80, 2)        // userBottom=80
+    const t2 = ft3('t2', 150, 60, 6)      // userBottom=210, 6 数据行
+    const t3 = ft3('t3', 350, 80, 2)      // userBottom=430, ft_2 与 ft_3 之间有 buy/sup/bar
+    // 文本/文本 在 ft_1 与 ft_2 之间(不在 ft 设计区)
+    const txtA: AnyControl = { id: 'txtA', type: 'text', left: 10, top: 85, width: 60, height: 8, value: 'A', printable: true }
+    const txtB: AnyControl = { id: 'txtB', type: 'text', left: 80, top: 85, width: 60, height: 8, value: 'B', printable: true }
+    // ★ buy/sup/bar 在 ft_2 设计区 [150, 210] 内,但应在 ft_2 真实末底之后渲染
+    const buy: AnyControl = { id: 'buy', type: 'text', left: 10, top: 170, width: 60, height: 8, value: '订购方', printable: true }
+    const sup: AnyControl = { id: 'sup', type: 'text', left: 80, top: 170, width: 60, height: 8, value: '供货方', printable: true }
+    const bar1: AnyControl = { id: 'bar1', type: 'barcode', left: 10, top: 190, width: 60, height: 20, value: '0123', printable: true }
+    const bar2: AnyControl = { id: 'bar2', type: 'barcode', left: 80, top: 190, width: 60, height: 20, value: 'DEMO', printable: true }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, txtA, txtB, t2, buy, sup, bar1, bar2, t3] }],
+      }},
+      makeData(2),
+      { measurer },
+    )
+    const step = result.metrics.bodyHeight
+    const tops: Record<string, number> = {}
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'control') tops[n.id] = i * step + (n.top ?? 0)
+      }
+    }
+    let ft2Bot = 0, ft3Top = Number.POSITIVE_INFINITY
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'table' && n.id === 't2') {
+          ft2Bot = Math.max(ft2Bot, i * step + (n.top ?? 0) + n.height)
+        }
+        if (n.kind === 'table' && n.id === 't3') {
+          ft3Top = Math.min(ft3Top, i * step + (n.top ?? 0))
+        }
+      }
+    }
+    // ★ buy/sup/bar 必须落在 ft_2 真实末底之后,且 ft_3 真实起点之前
+    for (const id of ['buy', 'sup', 'bar1', 'bar2']) {
+      expect(tops[id]).toBeGreaterThanOrEqual(ft2Bot - 0.5)
+      expect(tops[id]).toBeLessThan(ft3Top + 0.5)
+    }
+  })
+
+  function userFtManyRows(id: string, top: number, height: number, rowCount: number): AnyControl {
+    return {
+      id, type: 'table',
+      left: 10, top, width: 190, height,
+      columns: [
+        { id: 'c1', title: '项目', field: 'productCode', width: 50, align: 'center' },
+        { id: 'c2', title: '价格', field: 'price', width: 50, align: 'center' },
+        { id: 'c3', title: '结果', field: 'result', width: 50, align: 'center' },
+      ],
+      headerRows: 1,
+      cells: [
+        [
+          { segments: [{ kind: 'text', value: '项目' }] },
+          { segments: [{ kind: 'text', value: '价格' }] },
+          { segments: [{ kind: 'text', value: '结果' }] },
+        ],
+        ...Array.from({ length: rowCount }, (_, ri) => [
+          { segments: [{ kind: 'field', path: `items[${ri % 8}].productCode` }] },
+          { segments: [{ kind: 'field', path: `items[${ri % 8}].price` }] },
+          { segments: [{ kind: 'field', path: `items[${ri % 8}].result` }] },
+        ]),
+      ],
+      dataSource: 'items', printable: true,
+    }
+  }
+  function makeData8() {
+    return { items: Array.from({ length: 8 }, (_, i) => ({ productCode: `P${i}`, price: 100 + i, result: `R${i}` })) }
+  }
+  it('★ 用户实测大表场景:ft_2 有 6 数据行,buy/sup/bar 在 ft_2 设计区 → 必须落 ft_2 末底后', async () => {
+    const measurer = createCjkMeasurer()
+    const t1 = userFtManyRows('t1', 0, 50, 6)
+    const t2 = userFtManyRows('t2', 150, 60, 6)  // userBottom=210, 设计高 60mm 但实际可能更大
+    const txtA: AnyControl = { id: 'txtA', type: 'text', left: 10, top: 85, width: 60, height: 8, value: '文本A', printable: true }
+    const txtB: AnyControl = { id: 'txtB', type: 'text', left: 80, top: 85, width: 60, height: 8, value: '文本B', printable: true }
+    const buy: AnyControl = { id: 'buy', type: 'text', left: 10, top: 175, width: 60, height: 8, value: '订购方', printable: true }
+    const sup: AnyControl = { id: 'sup', type: 'text', left: 80, top: 175, width: 60, height: 8, value: '供货方', printable: true }
+    const bar1: AnyControl = { id: 'bar1', type: 'barcode', left: 10, top: 195, width: 60, height: 20, value: '0123', printable: true }
+    const bar2: AnyControl = { id: 'bar2', type: 'barcode', left: 80, top: 195, width: 60, height: 20, value: 'DEMO', printable: true }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, txtA, txtB, t2, buy, sup, bar1, bar2] }],
+      }},
+      makeData8(),
+      { measurer },
+    )
+    const step = result.metrics.bodyHeight
+    const tops: Record<string, number> = {}
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'control') tops[n.id] = i * step + (n.top ?? 0)
+      }
+    }
+    let ft2Bot = 0
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'table' && n.id === 't2') {
+          ft2Bot = Math.max(ft2Bot, i * step + (n.top ?? 0) + n.height)
+        }
+      }
+    }
+    for (const id of ['buy', 'sup', 'bar1', 'bar2']) {
+      expect(tops[id]).toBeGreaterThanOrEqual(ft2Bot - 0.5)
+    }
+  })
+
+  function userFt(id: string, top: number, height: number): AnyControl {
+    return {
+      id, type: 'table',
+      left: 10, top, width: 190, height,
+      columns: [
+        { id: 'c1', title: '名', field: 'productCode', width: 60, align: 'center' },
+        { id: 'c2', title: '价', field: 'price', width: 60, align: 'center' },
+      ],
+      headerRows: 1,
+      cells: [
+        [{ segments: [{ kind: 'text', value: '名' }] }, { segments: [{ kind: 'text', value: '价' }] }],
+        [
+          { segments: [{ kind: 'field', path: 'items[0].productCode' }] },
+          { segments: [{ kind: 'field', path: 'items[0].price' }] },
+        ],
+        [
+          { segments: [{ kind: 'field', path: 'items[1].productCode' }] },
+          { segments: [{ kind: 'field', path: 'items[1].price' }] },
+        ],
+      ],
+      dataSource: 'items', printable: true,
+    }
+  }
+  it('用户场景:buy/sup/bar 在 ft_2 设计区内 → 真实 top >= ft_2 末底', async () => {
+    const measurer = createCjkMeasurer()
+    const t1 = userFt('t1', 0, 80)
+    const t2 = userFt('t2', 100, 60)
+    const txtA: AnyControl = { id: 'txtA', type: 'text', left: 10, top: 85, width: 60, height: 8, value: '文本A', printable: true }
+    const txtB: AnyControl = { id: 'txtB', type: 'text', left: 80, top: 85, width: 60, height: 8, value: '文本B', printable: true }
+    const buy: AnyControl = { id: 'buy', type: 'text', left: 10, top: 115, width: 60, height: 8, value: '订购方', printable: true }
+    const sup: AnyControl = { id: 'sup', type: 'text', left: 80, top: 115, width: 60, height: 8, value: '供货方', printable: true }
+    const bar1: AnyControl = { id: 'bar1', type: 'barcode', left: 10, top: 135, width: 60, height: 20, value: '0123', printable: true }
+    const bar2: AnyControl = { id: 'bar2', type: 'barcode', left: 80, top: 135, width: 60, height: 20, value: 'DEMO', printable: true }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, txtA, txtB, t2, buy, sup, bar1, bar2] }],
+      }},
+      makeData(2),
+      { measurer },
+    )
+    const step = result.metrics.bodyHeight
+    const tops: Record<string, number> = {}
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'control') tops[n.id] = i * step + (n.top ?? 0)
+      }
+    }
+    let ft2Bot = 0
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'table' && n.id === 't2') {
+          ft2Bot = Math.max(ft2Bot, i * step + (n.top ?? 0) + n.height)
+        }
+      }
+    }
+    for (const id of ['buy', 'sup', 'bar1', 'bar2']) {
+      expect(tops[id]).toBeGreaterThanOrEqual(ft2Bot - 0.5)
+    }
+  })
+})
+
 describe('layout —— 2026-09-20 修复:multi-flow 中间 ft 设计区内 below 控件不被 ft 数据行覆盖', () => {
   // ★ inline helper:在该 describe 内独立构造 ft(避免引用其他 describe 的 makeTable)
   function makeFt(id: string, top: number, height: number, rowCount: number): AnyControl {
