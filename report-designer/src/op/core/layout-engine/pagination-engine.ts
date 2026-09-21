@@ -1089,6 +1089,17 @@ export async function layout(
   //   实时决定 pageIndex + originTop,grid 末底推进 cursor 供后续控件定位。
   //   text/image 也按 cursor 增量处理,确保 grid 后的文本跟 grid 末底(用户决策 3)。
   const belowGridIds = new Set<string>()
+  // ★ 2026-09-21 第七轮修复:在 layout 函数直接 scope 声明 deferredStaticTables,
+  //   让多流式分页 phase loop (line 1605+,在 if (plan.below.length > 0) 块外)能访问。
+  //   修复内容:把"排在某 ft 设计顶之后"的静态表(无 dataSource)从 belowForStatic 拆出,
+  //   交给 multi-flow phase loop 在对应 phase 末尾用 max(phaseCursorAbsBottom, designTop)
+  //   锚定(原 belowStatic 路径丢失 ft_2 实际渲染 + 中间 ctrl 位置信息 → 与 ft_2 重叠)。
+  //   单表场景下保持空数组(无「后续 ft」可对齐,行为零回归)。
+  let deferredStaticTables: TableControl[] = []
+  let belowStaticHandledIds = new Set<string>()
+  // ★ 2026-09-21 第七轮修复:在 layout 函数直接 scope 预声明 belowStatic,
+  //   让 multi-flow phase loop (在 if (plan.below.length > 0) 块外)能访问。
+  let belowStatic: { placed: PlacedTable[]; warnings: RenderWarning[] } = { placed: [], warnings: [] }
   if (plan.below.length > 0) {
     const belowCtx: EvalContext = { ...baseCtx, page: lastPageNo, pages: totalPages }
 
@@ -1422,11 +1433,47 @@ export async function layout(
       }
     }
 
-    const belowStatic = await placeStaticTables(
-      plan.below,
+    // ★ 2026-09-21 第七轮修复(multi-flow only):把"排在 flow table 之后"的静态表 defer 到 multi-flow phase loop
+    //   原因:first phase 文本流只推进到 ft_1 与 ft_2 之间的 ctrl(ft_2 与 ft_3 之间的 ctrl
+    //   都 defer 到 multi-flow phase 1)。如果让 belowStatic 处理 ft_3 等"排在 ft 之后"的静态表,
+    //   staticCursorAbsBottom 丢失 ft_2 实际渲染 + ft_2 与 ft_3 之间 ctrl 位置信息 →
+    //   ft_3 被推到 ft_1 与 ft_2 之间最底端 ctrl 之下,与 ft_2 重叠(用户截图)。
+    //   修法:从 plan.below 中拆出"排在某 ft 设计顶之后"的静态表 → deferredStaticTables,
+    //   交给 multi-flow phase loop 在对应 phase 末尾用 max(phaseCursorAbsBottom, designTop)
+    //   锚定(类似 text 控件 defer 模式,line 1146-1162)。
+    //   单表场景下 deferredStaticTables 永远是空(没有「后续 ft」可对齐),无需 defer。
+    const flowTableIds = new Set(flowTables.map((ft) => ft.id))
+    let belowForStatic: AnyControl[] = plan.below
+    if (flowTables.length > 1) {
+      belowForStatic = []
+      for (const c of plan.below) {
+        if (c.type === 'table' && !flowTableIds.has(c.id)) {
+          const cTop = toMm(c.top, unit)
+          let shouldDefer = false
+          for (let i = 1; i < flowTables.length; i++) {
+            const ftT = toMm(flowTables[i].top, unit)
+            if (cTop >= ftT - EPS) {
+              shouldDefer = true
+              break
+            }
+          }
+          if (shouldDefer) {
+            deferredStaticTables.push(c)
+            continue
+          }
+        }
+        belowForStatic.push(c)
+      }
+    }
+    belowStatic = await placeStaticTables(
+      // ★ 2026-09-21 第七轮修复:把 deferredStaticTables 也喂入 placeStaticTables,
+      //   让它们获得完整 PlacedTable(columns/rows/footerRows/...) 结构,
+      //   之后 multi-flow phase loop 内按 id 复用,而不是手动构造简化节点
+      //   (后者会缺失 columns/rows 等字段,html-renderer 渲染时 .map() 报 undefined)。
+      [...belowForStatic, ...deferredStaticTables],
       // 多流式分页:plan.below 可能包含后续 flow table,
       // 它们由多阶段循环独立分页,不在此渲染为静态表。
-      new Set(flowTables.map((ft) => ft.id)),
+      flowTableIds,
       { ...baseCtx, page: lastPageNo, pages: totalPages },
       unit,
       measurer,
@@ -1442,6 +1489,14 @@ export async function layout(
         userTableBottom,
       rowCtx,
     )
+    // ★ 2026-09-21 第七轮修复:只把非 deferred 的 placed 加到 belowStaticHandledIds。
+    //   deferred 的静态表由 multi-flow phase loop 处理,加进去会导致 phase loop 的
+    //   `if (belowStaticHandledIds.has(t.id)) continue` 跳过 → 不渲染。
+    const deferredIdSet = new Set(deferredStaticTables.map((d) => d.id))
+    for (const t of belowStatic.placed) {
+      if (deferredIdSet.has(t.id)) continue
+      belowStaticHandledIds.add(t.id)
+    }
     warnings.push(...belowStatic.warnings)
     // 静态表跟随 text 流(用 cursorAbsBottom 推断 pageIdx,与 text 控件同算法)
     // 旧版用 textPageIndex 在 fits=false 时强制塞下一页,会导致静态表与 text 控件 page 不一致;
@@ -1452,6 +1507,9 @@ export async function layout(
       footerH > 0 ? bodyStepMm(metrics) - footerH : bodyStepMm(metrics)
     let staticCursorAbsBottom = cursorAbsBottom
     for (const t of belowStatic.placed) {
+      // ★ 2026-09-21 第七轮修复:deferred 静态表(排在某 ft 设计顶之后)由 multi-flow phase loop 处理,
+      //   跳过 first phase here,避免重复 pushNode + 错误位置。
+      if (deferredStaticTables.some((d) => d.id === t.id)) continue
       // ★ 2026-09-21 第六轮修复:static table 推后需保留 designTop+shift
       //   旧逻辑用 staticCursorAbsBottom 覆盖 t.top → 丢失用户设计位置
       //   例:无 dataSource 表格 ft_2 设计 top=180,但 cursor=ft_1.realBottom=34.43
@@ -1642,15 +1700,39 @@ export async function layout(
       }
 
       // 合并 phaseStream 按 top 排序(text 在前,grid 在后,用 sort 统一处理)
+      // ★ 2026-09-21 第七轮修复 v2:把 deferredStaticTables(此 phase 范围内的静态表)也加入 phaseStream,
+      //   按 designTop 一起 sort。让 text/grid/static 按设计顺序自然推进:
+      //   - bar1 (designTop=145) 先 → bar1 末底推进 cursor
+      //   - bar2 (145) 跟 bar1 同行
+      //   - ft_3 (designTop=180) 跟 grid (210) 之前 → ft_3 从 cursor 锚定到 bar2 末底 + (180 - ftUserBottom)
+      //   - grid (210) 跟 ft_3 末底 → grid 在 ft_3 之下(符合设计意图)
       type PhaseItem =
         | { kind: 'text'; control: AnyControl }
         | { kind: 'grid'; lc: LabelGridControl }
+        | { kind: 'static'; control: TableControl; placed: PlacedTable }
+      // 收集此 phase 范围内的 deferred static table(已通过 placeStaticTables 获得完整 PlacedTable)
+      const phaseStaticStream: Array<{ control: TableControl; placed: PlacedTable }> = []
+      for (const t of deferredStaticTables) {
+        const tTop = toMm(t.top, unit)
+        if (tTop < ftUserTop - EPS) continue
+        if (tTop >= nextFtUserTop - EPS) continue
+        const placedStatic = belowStatic.placed.find((p) => p.id === t.id)
+        if (!placedStatic) continue
+        phaseStaticStream.push({ control: t, placed: placedStatic })
+      }
       const phaseStream: PhaseItem[] = [
         ...phaseTextStream.map((c) => ({ kind: 'text' as const, control: c })),
         ...phaseGridStream.map((lc) => ({ kind: 'grid' as const, lc })),
+        ...phaseStaticStream.map((s) => ({ kind: 'static' as const, control: s.control, placed: s.placed })),
       ].sort((a, b) => {
-        const aTop = a.kind === 'text' ? toMm(a.control.top, unit) : toMm(a.lc.top, unit)
-        const bTop = b.kind === 'text' ? toMm(b.control.top, unit) : toMm(b.lc.top, unit)
+        const aTop =
+          a.kind === 'text' ? toMm(a.control.top, unit)
+            : a.kind === 'grid' ? toMm(a.lc.top, unit)
+            : toMm(a.control.top, unit)
+        const bTop =
+          b.kind === 'text' ? toMm(b.control.top, unit)
+            : b.kind === 'grid' ? toMm(b.lc.top, unit)
+            : toMm(b.control.top, unit)
         return aTop - bTop
       })
 
@@ -1694,6 +1776,14 @@ export async function layout(
       const subAbsoluteLastBottom =
         subLastPageIdx * bodyStepMm(metrics) + subLastBottomRel
       let phaseCursorAbsBottom = subAbsoluteLastBottom
+
+      // ★ 2026-09-21 第七轮修复:deferredStaticTables 已合并进 phaseStream
+      //   (作为 'static' kind,与 text/grid 一起按 designTop sort 统一处理,
+      //   见上方 phaseStream 收集)。
+      //   处理时机:按设计 top 顺序,在 phaseCursorAbsBottom 自然推进时插入正确位置
+      //   —— bar1/2 在 ft_3 之前 → bar1/2 先渲染推进 cursor → ft_3 从 bar2 末底锚定
+      //   → ft_3 在 grid 之下(符合用户设计意图:ft_3 在 grid 之上)。
+
       // ★ v6:multi-flow phase loop 同 designTop 组共享 anchor(与第一阶段 v5 修复对称)。
       //   多流式场景下,末 ft 下方常有「同 y 两 ctrl」(例:订购方/供货商)。
       //   旧逻辑用 max(phaseCursorAbsBottom, cCandidateTop) 让第二 ctrl 被 cursor 推下 cHeight → 视觉「换行」。
@@ -1762,7 +1852,7 @@ export async function layout(
           phaseCursorAbsBottom = Math.max(phaseCursorAbsBottom, cAbsTop + cHeight)
           // ★ v6:推进 phasePrevDesignTop,供下一 item 判定 sameGroup
           phasePrevDesignTop = toMm(c.top, unit)
-        } else {
+        } else if (item.kind === 'grid') {
           // grid:基于 cursor 用 placeAppendixGrid 实时决定 pageIndex + originTop
           const pl = await placeAppendixGrid(
             item.lc,
@@ -1821,8 +1911,44 @@ export async function layout(
             phaseGroupAnchorAbsTop = phaseCursorAbsBottom
           }
           phasePrevDesignTop = toMm(item.lc.top, unit)
+        } else if (item.kind === 'static') {
+        // ★ 2026-09-21 第七轮修复 v3:deferredStaticTables 作为 'static' kind 混合在 phaseStream 中
+        //   按 designTop 顺序处理。
+        //   anchor 公式:phaseCursorAbsBottom(直接贴 phaseCursor)
+        //   原因:phase loop 内 phaseStream(text/grid)已经按 cDesignGap=max(0, designTop-ftUserBottom)
+        //   锚定到 ft 真实末底 + 设计 gap,phaseCursorAbsBottom 已反映「最末 ctrl 真实末底」。
+        //   如果再加 designGap,会被双重计算 → ft_3 设计 180 在 ft_2 设计底 120 之后 60mm → 多算 60mm 空白。
+        //   正确公式应与 first phase belowStatic 一致:tAbsTop = max(phaseCursorAbsBottom, tDesignTopAbs),
+        //   不再加 designGap(phaseCursor 已经包含)。
+        if (belowStaticHandledIds.has(item.control.id)) continue
+        const tDesignTopAbs = toMm(item.control.top, unit)
+        let tAbsTop = Math.max(phaseCursorAbsBottom, tDesignTopAbs)
+        // 跨页钳制 + footer 溢出检测
+        const tCursorPageTop =
+          Math.floor(phaseCursorAbsBottom / bodyStepMm(metrics)) * bodyStepMm(metrics)
+        const tNextPageTop = tCursorPageTop + bodyStepMm(metrics) + zoneTop
+        tAbsTop = Math.min(tAbsTop, tNextPageTop)
+        tAbsTop = Math.max(phaseCursorAbsBottom, tAbsTop)
+        const tStartPageIdx = Math.floor(tAbsTop / bodyStepMm(metrics))
+        const tStartTopRel = tAbsTop - tStartPageIdx * bodyStepMm(metrics)
+        const tFooterLimit = footerH > 0 ? bodyStepMm(metrics) - footerH : bodyStepMm(metrics)
+        let tPushPageIdx = tStartPageIdx
+        let tPushTopRel = tStartTopRel
+        if (tStartTopRel + item.placed.height > tFooterLimit + EPS) {
+          tPushPageIdx = tStartPageIdx + 1
+          tPushTopRel = zoneTop
         }
+        pushNode(tPushPageIdx, { ...item.placed, top: tPushTopRel })
+        const tAbsBottom = tPushPageIdx * bodyStepMm(metrics) + tPushTopRel + item.placed.height
+        if (tAbsBottom > phaseCursorAbsBottom) {
+          phaseCursorAbsBottom = tAbsBottom
+        }
+        belowStaticHandledIds.add(item.control.id)
       }
+    }
+
+      // ★ 2026-09-21 第七轮修复:deferredStaticTables 已合并入 phaseStream 作为 'static' kind,
+      //   按 designTop 顺序与 text/grid 一起 sort 统一处理。
 
       // 更新 cursor 到此 phase 末底
       prevLastPageIdx = Math.max(subLastPageIdx, Math.floor(phaseCursorAbsBottom / bodyStepMm(metrics)))
@@ -1839,13 +1965,11 @@ export async function layout(
       //   修复后:phaseMaxDesignBot 默认 = ftUserBottom(310),designGap = 315-310 = 5mm(设计意图)✓
       let phaseMaxDesignBot = ftUserBottom
       for (const item of phaseStream) {
-        if (item.kind === 'text') {
-          const itemBot = toMm(item.control.top, unit) + toMm(item.control.height, unit)
-          if (itemBot > phaseMaxDesignBot) phaseMaxDesignBot = itemBot
-        } else {
-          const itemBot = toMm(item.lc.top, unit) + toMm(item.lc.height ?? 0, unit)
-          if (itemBot > phaseMaxDesignBot) phaseMaxDesignBot = itemBot
-        }
+        const itemBot =
+          item.kind === 'text' ? toMm(item.control.top, unit) + toMm(item.control.height, unit)
+            : item.kind === 'grid' ? toMm(item.lc.top, unit) + toMm(item.lc.height ?? 0, unit)
+            : toMm(item.control.top, unit) + toMm(item.control.height, unit)
+        if (itemBot > phaseMaxDesignBot) phaseMaxDesignBot = itemBot
       }
       lastGapDesignBot = phaseMaxDesignBot
 

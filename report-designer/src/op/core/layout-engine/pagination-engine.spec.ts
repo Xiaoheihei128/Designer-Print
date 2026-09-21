@@ -3624,3 +3624,135 @@ describe('USER REPRO 2026-09-21 第六轮:表格没绑数据源时设计位置�
     expect(Math.abs(drift), `ft_3 漂移 应 ≤ 30mm,实际 drift=${drift.toFixed(2)}mm`).toBeLessThanOrEqual(30)
   })
 })
+
+// ★ 2026-09-21 第七轮:用户反馈 ft_3 (无 dataSource) 应该排在 ft_2 + barcodes 之后,
+//   但实际渲染时 ft_3 被推到了 ft_1 与 ft_2 之间的最底端控件之后(丢失了 barcodes 锚定)
+// 设计意图顺序(从上到下):
+//   ft_1 → 文本A → 文本B → ft_2 → 订购方 → bar1 → bar2 → ft_3
+// 预览期望顺序:ft_1 → 文本A → 文本B → ft_2 → 订购方 → bar1 → bar2 → ft_3
+// bug:ft_3 排在 ft_1 与 ft_2 之间最底端控件之后(≈ 文本B 之后),
+//     完全丢失 ft_2 实际渲染 + 订购方 + barcodes 的位置信息
+// 根因:无 dataSource 表格走 belowStatic 路径,first phase 文本流只推进到
+//   "ft_1 与 ft_2 之间"的 ctrl(ft_2 与 ft_3 之间的 ctrl 都 defer 到 multi-flow),
+//   → belowStatic 推后时 cursorAbsBottom = ft_1 + (ft_1与ft_2之间ctrl)末底,
+//     不含 ft_2 实际渲染 + ft_2 与 ft_3 之间的 ctrl 末底
+describe('USER REPRO 2026-09-21 第七轮:无 dataSource 表格排在 ft_2+barcodes 之后的位置修复', () => {
+  it('★★★ 用户实测:ft_3 无 dataSource + ft_2 后有 barcodes → ft_3 应在 barcodes 之后', async () => {
+    const measurer = createCjkMeasurer()
+    function ft(id: string, top: number, height: number, rows: number, ds?: string): AnyControl {
+      return {
+        id, type: 'table',
+        left: 10, top, width: 190, height,
+        columns: [
+          { id: 'c1', title: '项目', field: 'productCode', width: 60, align: 'center' },
+          { id: 'c2', title: '价格', field: 'price', width: 60, align: 'center' },
+        ],
+        headerRows: 1,
+        cells: [
+          [{ segments: [{ kind: 'text', value: '项目' }] }, { segments: [{ kind: 'text', value: '价格' }] }],
+          ...Array.from({ length: rows }, (_, ri) => [
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].productCode` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].price` }] },
+          ]),
+        ],
+        dataSource: ds, printable: true,
+      }
+    }
+    // ★ 还原用户场景:ft_1 + ft_2 都是数据表,ft_3 是静态表
+    // 设计顺序:ft_1 → 文本A → 文本B → ft_2 → buy → bar1 → bar2 → ft_3
+    const t1 = ft('t1', 0, 50, 4, 'items')     // userBottom=50
+    const txtA: AnyControl = { id: 'txtA', type: 'text', left: 10, top: 60, width: 60, height: 8, value: '文本A', printable: true }
+    const txtB: AnyControl = { id: 'txtB', type: 'text', left: 80, top: 60, width: 60, height: 8, value: '文本B', printable: true }
+    const t2 = ft('t2', 80, 40, 6, 'items')     // userBottom=120, 数据表
+    const buy: AnyControl = { id: 'buy', type: 'text', left: 10, top: 130, width: 60, height: 8, value: '订购方', printable: true }
+    const bar1: AnyControl = { id: 'bar1', type: 'barcode', left: 10, top: 145, width: 60, height: 25, value: '0123456', printable: true }
+    const bar2: AnyControl = { id: 'bar2', type: 'barcode', left: 80, top: 145, width: 60, height: 25, value: 'DEMO', printable: true }
+    const t3 = ft('t3', 180, 30, 0, '')         // userBottom=210, 静态表
+    const data = { items: Array.from({ length: 8 }, (_, i) => ({ productCode: `P${i}`, price: 100 + i })) }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, txtA, txtB, t2, buy, bar1, bar2, t3] }],
+      }},
+      data,
+      { measurer },
+    )
+    const step = result.metrics.bodyHeight
+    const placed: Record<string, { absTop: number; absBot: number; pageIdx: number }> = {}
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'table' || n.kind === 'control') {
+          const absTop = i * step + (n.top ?? 0)
+          const absBot = absTop + n.height
+          const cur = placed[n.id]
+          if (!cur || absBot > cur.absBot) {
+            placed[n.id] = { absTop, absBot, pageIdx: i }
+          }
+        }
+      }
+    }
+    // ★ 关键断言:ft_3 应在 bar2 之后(同一 page 或下一 page 均可)
+    const bar2Bot = placed.bar2!.absBot
+    const t3Top = placed.t3!.absTop
+    expect(t3Top, `ft_3 应在 bar2 之后,bar2Bot=${bar2Bot.toFixed(2)} t3Top=${t3Top.toFixed(2)}`).toBeGreaterThanOrEqual(bar2Bot - 0.5)
+  })
+
+  it('v3 回归:bar1/2 + ft_3 都在 ft_2 设计区内,ft_3 紧贴 bar2 末底(无多余空白)', async () => {
+    // ★ 2026-09-21 用户截图 3 回归:
+    //   ft_1 + ft_2 (data, 末底 = ft_2.realBot) + bar1/bar2 (在 ft_2 设计区内) + ft_3 (无 dataSource,紧邻 bar2 设计底)
+    //   修复前:t3 渲染位置 = ft_2.realBot + 60 → 比设计意图大 60mm 空白 ❌
+    //   修复后:t3 渲染位置 = bar2.realBot → 无多余空白 ✓
+    const measurer = createCjkMeasurer()
+    function ft(id: string, top: number, height: number, rows: number, ds?: string): AnyControl {
+      return {
+        id, type: 'table',
+        left: 10, top, width: 190, height,
+        columns: [
+          { id: 'c1', title: '项目', field: 'productCode', width: 60, align: 'center' },
+          { id: 'c2', title: '价格', field: 'price', width: 60, align: 'center' },
+        ],
+        headerRows: 1,
+        cells: [
+          [{ segments: [{ kind: 'text', value: '项目' }] }, { segments: [{ kind: 'text', value: '价格' }] }],
+          ...Array.from({ length: rows }, (_, ri) => [
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].productCode` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].price` }] },
+          ]),
+        ],
+        dataSource: ds, printable: true,
+      }
+    }
+    const t1 = ft('t1', 0, 50, 4, 'items')        // userBottom=50
+    const t2 = ft('t2', 60, 90, 6, 'items')        // userBottom=150, 6 行 → realBot 显著大于 150
+    const bar1: AnyControl = { id: 'bar1', type: 'barcode', left: 10, top: 115, width: 60, height: 25, value: '0123456', printable: true }
+    const bar2: AnyControl = { id: 'bar2', type: 'barcode', left: 80, top: 115, width: 60, height: 25, value: 'DEMO', printable: true }
+    const t3 = ft('t3', 145, 30, 0, '')             // userBottom=175, 无 dataSource, 紧邻 bar1/2 设计底
+    const data = { items: Array.from({ length: 8 }, (_, i) => ({ productCode: `P${i}`, price: 100 + i })) }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, t2, bar1, bar2, t3] }],
+      }},
+      data,
+      { measurer },
+    )
+    const step = result.metrics.bodyHeight
+    const placed: Record<string, { absTop: number; absBot: number }> = {}
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'table' || n.kind === 'control') {
+          const absTop = i * step + (n.top ?? 0)
+          const absBot = absTop + n.height
+          const cur = placed[n.id]
+          if (!cur || absBot > cur.absBot) {
+            placed[n.id] = { absTop, absBot }
+          }
+        }
+      }
+    }
+    const bar2Bot = placed.bar2!.absBot
+    const t3Top = placed.t3!.absTop
+    const t3DesignIntentGap = 5 // 设计意图:ft_3 距 bar2 设计底 5mm
+    // ★ 关键:ft_3 应在 bar2 末底之后,差距 = 5mm 设计意图(可放宽到 ±10mm)
+    expect(t3Top, `ft_3 应紧贴 bar2 末底,bar2Bot=${bar2Bot.toFixed(2)} t3Top=${t3Top.toFixed(2)}`).toBeGreaterThanOrEqual(bar2Bot - 0.5)
+    expect(t3Top, `ft_3 不应在 bar2 末底之下超过 15mm(设计意图 5mm),bar2Bot=${bar2Bot.toFixed(2)} t3Top=${t3Top.toFixed(2)}`).toBeLessThanOrEqual(bar2Bot + t3DesignIntentGap + 10)
+  })
+})
