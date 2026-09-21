@@ -79,6 +79,41 @@ const EPS = 0.5
 const SAME_TOP_TOLERANCE_MM = 5
 
 /**
+ * CSS 边框双线消除:相邻拼接表上推量(mm)。
+ * 来源见 css-generator.ts b-all/horizontal/outline/three-line 的 0.2mm 边框:
+ *   - b-all/b-horizontal:td.border-top + tr:last-child td.border-bottom
+ *   - b-outline/b-three-line:table.border
+ * 两个表紧邻时,各自外框叠成 0.4mm 双线,上推 0.2mm 让两表 border 重叠 → 视觉单线。
+ */
+const BORDER_COLLAPSE_SHIFT_MM = 0.2
+/** 「紧邻」判定阈值:用户设计 gap < 该值视为拼接意图(默认 0.5mm)。 */
+const BORDER_COLLAPSE_GAP_TOLERANCE_MM = 0.5
+
+/**
+ * 判定两张相邻表是否需要上推 0.2mm 消除 CSS 边框双线。
+ *
+ * 触发条件(全部满足):
+ *   1. 双方 borders 都是「会画外框或末行 border-bottom」的 modes
+ *      (all / horizontal / outline / three-line)—— b-none 永远 false
+ *   2. 设计意图 gap < BORDER_COLLAPSE_GAP_TOLERANCE_MM(否则用户主动留白)
+ *   3. currPageIdx === prevPageIdx(跨页不上推,避免压住页眉)
+ */
+function shouldCollapseTableBorder(
+  prevBorders: string | undefined,
+  currBorders: string | undefined,
+  designGap: number,
+  currPageIdx: number,
+  prevPageIdx: number,
+): boolean {
+  if (currPageIdx !== prevPageIdx) return false
+  if (designGap >= BORDER_COLLAPSE_GAP_TOLERANCE_MM) return false
+  const collapsible = new Set(['all', 'horizontal', 'outline', 'three-line'])
+  const prev = prevBorders ?? 'all'
+  const curr = currBorders ?? 'all'
+  return collapsible.has(prev) && collapsible.has(curr)
+}
+
+/**
  * 取 labelgrid 的数据源数组（reserveBelow 估算专用，不发警告）。
  * 与 label-grid 内部 gridDataArray 同语义，但不需要 warning 副作用。
  */
@@ -1506,6 +1541,12 @@ export async function layout(
     const staticFooterLimit =
       footerH > 0 ? bodyStepMm(metrics) - footerH : bodyStepMm(metrics)
     let staticCursorAbsBottom = cursorAbsBottom
+    // ★ Plan C:追踪上一张表(首张 prev = ft 末底,后续 prev = 前一张静态表)
+    //   用于 CSS border-collapse 上推判定。ft borders = plan.flowTable 的 borders。
+    let prevStaticAbsBottom = cursorAbsBottom
+    let prevStaticPageIdx = Math.max(0, Math.floor(cursorAbsBottom / bodyStepMm(metrics)))
+    const flowTableBorders = plan.flowTable?.options?.borders ?? 'all'
+    let prevStaticBorders: string = flowTableBorders
     for (const t of belowStatic.placed) {
       // ★ 2026-09-21 第七轮修复:deferred 静态表(排在某 ft 设计顶之后)由 multi-flow phase loop 处理,
       //   跳过 first phase here,避免重复 pushNode + 错误位置。
@@ -1526,11 +1567,28 @@ export async function layout(
         tPushPageIdx = tPageIdx + 1
         tPushTopRel = zoneTop
       }
+      // ★ Plan C:CSS 边框双线消除 — ft/prev static 与当前 static 紧邻(both b-all/outline/three-line/horizontal)
+      //   时上推 0.2mm,让两表 border 重叠呈单线。
+      const designGap = t.top - prevStaticAbsBottom
+      if (
+        shouldCollapseTableBorder(
+          prevStaticBorders,
+          t.control.borders,
+          designGap,
+          tPushPageIdx,
+          prevStaticPageIdx,
+        )
+      ) {
+        tPushTopRel = Math.max(0, tPushTopRel - BORDER_COLLAPSE_SHIFT_MM)
+      }
       pushNode(tPushPageIdx, { ...t, top: tPushTopRel })
-      staticCursorAbsBottom = Math.max(
-        staticCursorAbsBottom,
-        tPushPageIdx * bodyStepMm(metrics) + tPushTopRel + t.height,
-      )
+      const tAbsBottom =
+        tPushPageIdx * bodyStepMm(metrics) + tPushTopRel + t.height
+      staticCursorAbsBottom = Math.max(staticCursorAbsBottom, tAbsBottom)
+      // ★ 推进 prev 追踪
+      prevStaticAbsBottom = tAbsBottom
+      prevStaticPageIdx = tPushPageIdx
+      prevStaticBorders = t.control.borders ?? 'all'
     }
   }
 
@@ -1634,6 +1692,9 @@ export async function layout(
       const pre = prebuiltModels.get(ft.id)!
       if (!pre) continue  // defensive
 
+      // ★ Plan C:用于 CSS border-collapse 上推判定(ft_i 与 ft_(i+1) 拼接)
+      const prevFt = flowTables[phaseIdx - 1]!
+
       const ftUserTop = toMm(ft.top, unit)
       const ftUserHeight = toMm(ft.height, unit)
       const ftUserBottom = ftUserTop + ftUserHeight
@@ -1651,9 +1712,22 @@ export async function layout(
 
       // 上一阶段末底绝对坐标 + 设计 gap = 当前 ft 的目标绝对 top
       const cursorAbsTop = prevLastPageIdx * bodyStepMm(metrics) + prevLastBottomRel
-      const targetAbsTop = cursorAbsTop + designGap
-      const targetPageIdx = Math.max(0, Math.floor(targetAbsTop / bodyStepMm(metrics)))
-      const targetTopRel = targetAbsTop - targetPageIdx * bodyStepMm(metrics)
+      const targetAbsTopRaw = cursorAbsTop + designGap
+      // ★ Plan C:CSS 边框双线消除 — ft_(i-1) 与 ft_i 紧邻时上推 0.2mm
+      const targetPageIdx = Math.max(0, Math.floor(targetAbsTopRaw / bodyStepMm(metrics)))
+      let targetTopRel = targetAbsTopRaw - targetPageIdx * bodyStepMm(metrics)
+      if (
+        shouldCollapseTableBorder(
+          prevFt.borders,
+          ft.borders,
+          designGap,
+          targetPageIdx,
+          prevLastPageIdx,
+        )
+      ) {
+        targetTopRel = Math.max(0, targetTopRel - BORDER_COLLAPSE_SHIFT_MM)
+      }
+      const targetAbsTop = targetPageIdx * bodyStepMm(metrics) + targetTopRel
 
       // ★ 末页底部安全:cap 到 maxPages - 1
       if (targetPageIdx >= maxPages) {
@@ -1937,6 +2011,20 @@ export async function layout(
         if (tStartTopRel + item.placed.height > tFooterLimit + EPS) {
           tPushPageIdx = tStartPageIdx + 1
           tPushTopRel = zoneTop
+        }
+        // ★ Plan C:CSS 边框双线消除 — ft(此 phase 的 flow table)与 deferred 静态表紧邻
+        //   (both b-all/outline/three-line/horizontal)时上推 0.2mm。
+        const designGapFromFt = tDesignTopAbs - subAbsoluteLastBottom
+        if (
+          shouldCollapseTableBorder(
+            ft.borders,
+            item.placed.control.borders,
+            designGapFromFt,
+            tPushPageIdx,
+            subLastPageIdx,
+          )
+        ) {
+          tPushTopRel = Math.max(0, tPushTopRel - BORDER_COLLAPSE_SHIFT_MM)
         }
         pushNode(tPushPageIdx, { ...item.placed, top: tPushTopRel })
         const tAbsBottom = tPushPageIdx * bodyStepMm(metrics) + tPushTopRel + item.placed.height
@@ -2361,6 +2449,44 @@ async function layoutStaticOnly(
     const tables = await placeStaticTables(list, [], ctx, unit, measurer, shift, rowCtx)
     warnings.push(...tables.warnings)
     bodyByPage.set(idx, [...placed, ...tables.placed])
+  }
+
+  // ★ Plan C:同页相邻静态表 CSS 边框双线消除 — 按 pageIdx 桶内 PlacedTable top 升序
+  //   相邻对判定 borders + designGap,紧邻(both b-all/outline/three-line/horizontal)
+  //   时上推 0.2mm 让两表 border 重叠呈单线。
+  for (const [idx, list] of buckets) {
+    const tables = (bodyByPage.get(idx) ?? [])
+      .filter((n): n is PlacedTable => n.kind === 'table')
+      .sort((a, b) => a.top - b.top)
+    for (let i = 1; i < tables.length; i++) {
+      const prev = tables[i - 1]!
+      const curr = tables[i]!
+      const designGap = curr.top - (prev.top + prev.height)
+      if (
+        shouldCollapseTableBorder(
+          prev.control.borders,
+          curr.control.borders,
+          designGap,
+          idx,
+          idx,
+        )
+      ) {
+        // 在 bodyByPage 中找到 curr 节点(可能不是按 sort 顺序,按 id 匹配)并替换
+        const pageArr = bodyByPage.get(idx)!
+        const targetIdx = pageArr.findIndex(
+          (n) => n.kind === 'table' && n.id === curr.id,
+        )
+        if (targetIdx >= 0) {
+          const node = pageArr[targetIdx]!
+          if (node.kind === 'table') {
+            pageArr[targetIdx] = {
+              ...node,
+              top: Math.max(0, node.top - BORDER_COLLAPSE_SHIFT_MM),
+            }
+          }
+        }
+      }
+    }
   }
 
   return Array.from({ length: totalPages }, (_, i) => bodyByPage.get(i) ?? [])
