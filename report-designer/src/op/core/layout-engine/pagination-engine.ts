@@ -86,8 +86,11 @@ const SAME_TOP_TOLERANCE_MM = 5
  * 两个表紧邻时,各自外框叠成 0.4mm 双线,上推 0.2mm 让两表 border 重叠 → 视觉单线。
  */
 const BORDER_COLLAPSE_SHIFT_MM = 0.2
-/** 「紧邻」判定阈值:用户设计 gap < 该值视为拼接意图(默认 0.5mm)。 */
-const BORDER_COLLAPSE_GAP_TOLERANCE_MM = 0.5
+/** 「紧邻」判定阈值:用户设计 gap < 该值视为拼接意图(默认 5mm)。
+ *  经验值:用户拖表时主观「挨在一起」=JSON 几何 1~3mm(肉眼难辨) → 触发;
+ *  「明显有间隔」= 19mm+ → 不触发。5mm 兼顾两者。
+ */
+const BORDER_COLLAPSE_GAP_TOLERANCE_MM = 5
 
 /**
  * 判定两张相邻表是否需要上推 0.2mm 消除 CSS 边框双线。

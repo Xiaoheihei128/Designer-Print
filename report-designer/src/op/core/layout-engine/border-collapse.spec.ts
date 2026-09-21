@@ -94,17 +94,30 @@ describe('Plan C: CSS 边框双线消除 — border-collapse 上推 0.2mm', () =
     expect(b.top).toBeCloseTo(a.bot, 1)
   })
 
-  it('S1 数据表+数据表:设计 gap = 1mm > 容差 → 不上推', async () => {
+  it('S1 数据表+数据表:设计 gap = 2mm < 5mm 容差 → 上推(轻微拼接也算紧邻)', async () => {
     const t1 = ft('ft_1', 0, 50, 4, 'items', 'all')
-    const t2 = ft('ft_2', 51, 50, 4, 'items', 'all')  // gap=1mm
+    const t2 = ft('ft_2', 52, 50, 4, 'items', 'all')  // gap=2mm(用户拖表时 1~2mm = 主观紧贴)
     const result = await layout(
       { version: '1', document: { type: 'report', page: A4, sections: [{ type: 'body', components: [t1, t2] }] } },
       makeData(8), { measurer },
     )
     const a = findTable(result, 'ft_1')!
     const b = findTable(result, 'ft_2')!
-    // gap > 0.5mm 不上推,ft_2.top = ft_1.bot + 1mm(设计意图)
-    expect(b.top).toBeCloseTo(a.bot + 1, 1)
+    // 2mm 在 5mm 容差内 → plan C 触发,b.top = a.bot + 2 - 0.2 = a.bot + 1.8
+    expect(b.top).toBeCloseTo(a.bot + 1.8, 1)
+  })
+
+  it('S1 数据表+数据表:设计 gap = 6mm > 5mm 容差 → 不上推', async () => {
+    const t1 = ft('ft_1', 0, 50, 4, 'items', 'all')
+    const t2 = ft('ft_2', 56, 50, 4, 'items', 'all')  // gap=6mm(超出 5mm 容差)
+    const result = await layout(
+      { version: '1', document: { type: 'report', page: A4, sections: [{ type: 'body', components: [t1, t2] }] } },
+      makeData(8), { measurer },
+    )
+    const a = findTable(result, 'ft_1')!
+    const b = findTable(result, 'ft_2')!
+    // gap > 5mm 不上推,ft_2.top = ft_1.bot + 6mm(设计意图)
+    expect(b.top).toBeCloseTo(a.bot + 6, 1)
   })
 
   it('S1 数据表+数据表:跨页不上推', async () => {
