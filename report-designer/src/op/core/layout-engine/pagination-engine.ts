@@ -1452,8 +1452,16 @@ export async function layout(
       footerH > 0 ? bodyStepMm(metrics) - footerH : bodyStepMm(metrics)
     let staticCursorAbsBottom = cursorAbsBottom
     for (const t of belowStatic.placed) {
-      const tPageIdx = Math.max(0, Math.floor(staticCursorAbsBottom / bodyStepMm(metrics)))
-      const tTopRel = staticCursorAbsBottom - tPageIdx * bodyStepMm(metrics)
+      // ★ 2026-09-21 第六轮修复:static table 推后需保留 designTop+shift
+      //   旧逻辑用 staticCursorAbsBottom 覆盖 t.top → 丢失用户设计位置
+      //   例:无 dataSource 表格 ft_2 设计 top=180,但 cursor=ft_1.realBottom=34.43
+      //     → 旧逻辑推到 34.43,完全丢失设计意图(应该 = 164.43)
+      //   新逻辑:tAbsTop = max(staticCursorAbsBottom, t.top),保留设计位置作为后续
+      //   类似 text 控件的 candidateTop = max(cursor, candidateTop) 公式(L1276)。
+      //   footer 溢出检测仍按 max(staticCursor, designTop) 后的位置判断,合理。
+      const tAbsTop = Math.max(staticCursorAbsBottom, t.top)
+      const tPageIdx = Math.max(0, Math.floor(tAbsTop / bodyStepMm(metrics)))
+      const tTopRel = tAbsTop - tPageIdx * bodyStepMm(metrics)
       let tPushPageIdx = tPageIdx
       let tPushTopRel = tTopRel
       if (tTopRel + t.height > staticFooterLimit + EPS) {

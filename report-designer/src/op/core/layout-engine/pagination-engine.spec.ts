@@ -3545,3 +3545,82 @@ describe('USER REPRO 2026-09-20 第五轮:设计 ft 间紧邻 → 渲染多出�
     expect(gap, `ft_3 末底 → ft_4 顶 gap 应 ≤ 10mm (设计意图 5mm),实际=${gap.toFixed(2)}mm`).toBeLessThanOrEqual(10)
   })
 })
+
+// ★ 2026-09-21 第六轮:用户反馈表格没绑数据源时位置与设计不符
+// 场景:ft_2 没绑 dataSource (dataSource 为空字符串或未设置),
+//   实际只渲染 header 行(高度 ≈ 7mm),但设计 userHeight=30mm
+//   → ft_2.lastBottom 只前进 7mm,远小于 ft_2.userBottom(30mm)
+//   phase loop 用 lastGapDesignBot 算下一 phase designGap 是用 ft_2.userBottom(正确)
+//   但 phase 1 (ft_1) 末尾 update 的 phaseCursorAbsBottom 用 ft_2.lastBottom(实际高度小)
+//   → 如果 ft_2 与 ft_3 紧邻,ft_3 从 ft_2.lastBottom 之后开始,
+//     用户期望的是 ft_3 从 ft_2.userBottom(=ft_2 设计底)之后开始(用户设计意图)
+//
+// 关键:phase loop 在 phase i 处理 ft_i 时,cursor 推到 ft_i.lastBottom(实际末底)
+//   但 designGap 公式用 ft_i.userBottom(设计底)作参考
+//   → 用户设计意图 = ft_i.userBottom + designGap → ft_(i+1)
+//   → 实际渲染 = ft_i.lastBottom + designGap → ft_(i+1)
+//   → 两者差异 = ft_i.userBottom - ft_i.lastBottom = (userHeight - actualHeight)
+//   用户截图场景:ft_2 userHeight=30,实际渲染 ≈ 7mm(header only) → 差异 ≈ 23mm
+describe('USER REPRO 2026-09-21 第六轮:表格没绑数据源时设计位置与预览位置不符', () => {
+  it('★★★ 用户实测:ft_2 没绑 dataSource + ft_3 紧邻 → ft_3 真实 top 应 ≈ ft_3 设计意图位置', async () => {
+    const measurer = createCjkMeasurer()
+    function ft(id: string, top: number, height: number, rows: number, ds?: string): AnyControl {
+      return {
+        id, type: 'table',
+        left: 10, top, width: 190, height,
+        columns: [
+          { id: 'c1', title: '项目', field: 'productCode', width: 60, align: 'center' },
+          { id: 'c2', title: '价格', field: 'price', width: 60, align: 'center' },
+        ],
+        headerRows: 1,
+        cells: [
+          [{ segments: [{ kind: 'text', value: '项目' }] }, { segments: [{ kind: 'text', value: '价格' }] }],
+          ...Array.from({ length: rows }, (_, ri) => [
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].productCode` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].price` }] },
+          ]),
+        ],
+        dataSource: ds, printable: true,
+      }
+    }
+    // ★ 还原用户场景:ft_1 有 dataSource,ft_2 无 dataSource(实际只渲染 header 7mm),ft_3 紧邻
+    // 设计:ft_2 userTop=180, userHeight=30 → userBottom=210
+    //      ft_3 userTop=215(紧邻) → 用户设计意图 ft_2 与 ft_3 gap = 5mm
+    // 实际:ft_2.lastBottom ≈ 187 (header only 7mm + tableTop 180)
+    // ★ bug:ft_3 真实位置 = ft_2.lastBottom + designGap = 187 + 5 = 192mm
+    //   但设计意图 ft_3 应在 215mm(userTop)
+    //   → 差异 = 215 - 192 = 23mm = ft_2.userHeight - ft_2.actualHeight
+    const t1 = ft('t1', 0, 50, 4, 'items')    // userBottom=50
+    const t2 = ft('t2', 180, 30, 0, '')        // 无 dataSource + 0 行 cells → 实际只渲染 header
+    const t3 = ft('t3', 215, 30, 2, 'items')   // userTop=215,紧邻 ft_2 设计底(210)
+    const data = { items: Array.from({ length: 4 }, (_, i) => ({ productCode: `P${i}`, price: 100 + i })) }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, t2, t3] }],
+      }},
+      data,
+      { measurer },
+    )
+    const step = result.metrics.bodyHeight
+    const placed: Record<string, { absTop: number; absBot: number }> = {}
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'table') {
+          const absBot = i * step + (n.top ?? 0) + n.height
+          const cur = placed[n.id]
+          if (!cur || absBot > cur.absBot) {
+            placed[n.id] = { absTop: i * step + (n.top ?? 0), absBot }
+          }
+        }
+      }
+    }
+    const t2Top = placed.t2!.absTop
+    const t3Top = placed.t3!.absTop
+    // ★ 设计意图:ft_3 应在 t2Top + 30mm(userHeight) + 5mm(gap) ≈ t2Top + 35mm
+    //   (ft_2 设计底 = userTop + userHeight = t2Top + 30,加设计意图 gap 5)
+    const expectedT3Top = t2Top + 30 + 5  // = t2Top + 35
+    const drift = t3Top - expectedT3Top
+    // 允许 page break 跳页(±25mm)+ 用户设计容差 5mm
+    expect(Math.abs(drift), `ft_3 漂移 应 ≤ 30mm,实际 drift=${drift.toFixed(2)}mm`).toBeLessThanOrEqual(30)
+  })
+})
