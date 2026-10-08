@@ -90,7 +90,15 @@ async function doRender(): Promise<void> {
   try {
     // 确保字段目录已加载(未打开过「数据源」tab 时 cache 为空 → 预览数据为空)
     // init 幂等: loadFields 有 10 分钟缓存, 重复调用开销可忽略
-    await catalog.init()
+    //
+    // ★ 2026-10-08 用户反馈:新模板/未保存模板预览时,后端不可达 / 路由 307 → swagger HTML
+    //   会让 catalog.init() 里 getFields() 收到非 JSON 后 JSON.parse 抛错,
+    //   进而导致整个预览直接 "渲染失败" —— 模板还没保存,根本不需要后端字段目录。
+    //   改为非阻塞 + 降级:init 失败仅警告,render 继续用现有 cache(可能为空)合成 sample。
+    //   真正用「字段绑定」时才需要等 catalog;空模板预览无依赖,可直接渲染。
+    catalog.init().catch((e) => {
+      console.warn('[PreviewPanel] catalog init failed (backend unreachable?), use existing cache:', e)
+    })
     const template = store.buildTemplate()
     const data = previewDataStore.data
 
