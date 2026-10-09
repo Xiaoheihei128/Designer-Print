@@ -3,8 +3,13 @@
  * DataImportModal —— 顶部「导入数据」入口弹窗
  *
  * 流程：选文件（CSV / JSON / Excel）→ 解析 → 预览（首行为标题、表头悬浮 × 直接删列、行可删）
- * → 确认后由 designer.importTable 在画布生成「内嵌数据表格」（自动居中、自动分页）。
- * 数据直接长进表格控件（control.data），与 dataSource 字段绑定解耦。
+ * → 确认后由 designer.importAsFieldSource 把 records 注册为 clientDb 风格的数据源
+ *   并注入到字段目录（activeSourceId 切到本次导入），用户从字段树拖字段到模板/表格。
+ *
+ * 数据/模板彻底解耦（2026-10-08 用户反馈：旧 importTable 自动建表格+自动绑列违背心智）：
+ * 旧版会在画布上自动生成 TableControl 并把每列 field 预绑到 ReportItems[].key，
+ * 用户再想换模板/换数据就得多步撤销。clientDb 模式下导入只动字段树，画布不受影响，
+ * 同一份数据可以搭配不同模板反复使用。
  */
 import { computed, ref } from 'vue'
 import { NButton, NCheckbox, NModal, NSpin, NText, useMessage } from 'naive-ui'
@@ -112,12 +117,18 @@ function confirmImport(): void {
       for (const c of cols) o[c.key] = row[c.key] ?? ''
       return o
     })
-  store.importTable({
+  if (records.length === 0) {
+    message.error('保留 0 行,无法导入')
+    return
+  }
+  const { fieldCount } = store.importAsFieldSource({
     columns: cols.map((c) => ({ key: c.key, title: c.title })),
     records,
     sourceName: sourceName.value,
   })
-  message.success(`已导入 ${records.length} 行 / ${cols.length} 列，自动生成居中的分页表格`)
+  message.success(
+    `已导入 ${records.length} 行到字段树(${fieldCount} 个字段),请从左侧数据源树拖字段到模板`,
+  )
   close()
 }
 

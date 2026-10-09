@@ -14,7 +14,6 @@ import type {
   LabelGridControl,
   RectControl,
   TableCell,
-  TableColumn,
   TableControl,
   TextControl,
   ZoneControl,
@@ -26,9 +25,12 @@ import type { TemplateRepository } from '@op/repository/types'
 import { assertTemplate } from '@op/core/spec/validator'
 import { genId } from '@op/utils/id'
 import { useHistoryStore } from './history'
+import { useFieldCatalogStore } from './fieldCatalog'
+import { useBusinessDataStore } from './businessData'
+import type { FieldDef } from '@op/types/datasource'
 import { type ImportColumn } from '@op/design/utils/data-import'
 import { useUiStore } from './ui'
-import { seedSummaryTail, syncTableHeight, patchCell, ensureCells } from '@op/core/layout-engine/table-cells'
+import { syncTableHeight, patchCell, ensureCells } from '@op/core/layout-engine/table-cells'
 import { migrateQrDisplay } from '@op/core/layout-engine/qr-scale'
 
 /** 水印默认配置（开启后居中单个、45°、浅灰） */
@@ -479,83 +481,67 @@ export const useDesignerStore = defineStore('designer', () => {
   }
 
   /**
-   * 导入数据 → 在画布生成一张「内嵌数据表格」。
+   * 导入数据 → 注册为 clientDb 风格的数据源,字段进字段树由用户拖到模板。
    *
-   * 表格以 `control.data` 携带解析后的记录行（与 dataSource 字段绑定彻底解耦），
-   * 渲染期由引擎自动分页（flow table）。表格按内容区宽度自适应居中、表头重复、整表边框。
-   * 行/列的去留与标题改名已在导入弹窗中确定，这里只负责落地成控件。
+   * 语义(2026-10-08 用户反馈:旧 importTable 自动建表格+自动绑列违背"数据/模板解耦"心智):
+   * - records 包装为 `{ ReportItems: records }` 后走 introspectJson 推导字段树(路径
+   *   形如 `ReportItems[].Item`,与 createClientDatabaseSource / 后端 catalog 一致)
+   * - 同样这份包装对象作为 businessData.data 喂给预览,渲染时直接解析 `{{ReportItems[].xxx}}`
+   * - 列标题改名 → 透传为字段 label(introspectJson existingFields 保留语义)
+   * - 不创建任何 TableControl;不写 history;画布保持原样
+   * - activeSourceId 切到本次导入的 sourceId(独立时间戳,不会与上次冲突)
+   *
+   * 设计意图:数据与模板彻底解耦,模板复用更灵活;代价是用户必须主动把字段拖到模板/表格。
+   * 旧 __embedded__ 内嵌表格入口(自动建表)已删除,见 git 历史 commit。
+   *
+   * @returns 注入统计 { sourceId, fieldCount, recordCount }
    */
-  function importTable(payload: {
+  function importAsFieldSource(payload: {
     columns: ImportColumn[]
     records: Array<Record<string, unknown>>
     sourceName?: string
-  }): void {
-    const ps = pageSetup.value
-    const m = ps.margin
-    const contentWidth = Math.max(40, Math.round((ps.width - m.left - m.right) * 10) / 10)
-    const left = Math.round(m.left * 10) / 10
-    const top = Math.round(m.top * 10) / 10
-    const n = Math.max(1, payload.columns.length)
-    const colWidth = Math.round((contentWidth / n) * 10) / 10
-
-    const id = genId()
-    const columns: TableColumn[] = payload.columns.map((c) => ({
-      title: c.title || c.key,
-      // 导入数据：列 field 直接用 ReportItems[].key，
-      // 引擎在 resolveRows 阶段把嵌入行（dataSource="__embedded__"）放入 ctx.row，模板里 {{row.xxx}} 可直接用。
-      // 注意：这里仍保留 ReportItems[]. 前缀以便和老数据源场景共存；嵌入数据的 key 与列名一一对应。
-      field: c.key,
-      width: colWidth,
-      headerAlign: 'center',
-    }))
-    const control: TableControl = {
-      id,
-      type: 'table',
-      left,
-      top,
-      width: contentWidth,
-      height: 60,
-      printable: true,
-      columns,
-      headerRows: 1,
-      // 导入数据场景：显式声明走内嵌数据（不再由 dataSource 解析业务数据）
-      dataSource: '__embedded__',
-      data: payload.records,
-      options: {
-        repeatHeader: true,
-        repeatFooter: true,
-        pageRows: 'auto',
-        borders: 'all',
-        verticalAlign: 'middle',
-        // 默认单元格居中（与初始化表格一致）
-        defaultCellStyle: { align: 'center' },
-      },
+  }): { sourceId: string; fieldCount: number; recordCount: number } {
+    const records = payload.records
+    if (records.length === 0) {
+      throw new Error('没有可导入的数据行(可能全部被删除)')
     }
 
-    // 植入「本页合计 / 总计 / 大写金额」尾行：按首行采样推断数值列，金额取最后一个数值列
-    const sample = payload.records[0] ?? {}
-    const numericColumns = payload.columns
-      .map((c, i) => (typeof sample[c.key] === 'number' ? i : -1))
-      .filter((i) => i >= 0)
-    const moneyColumn =
-      numericColumns.find((i) => /金额|总额|合计|钱|amt|total|amount|price|sum/i.test(payload.columns[i]!.key)) ??
-      numericColumns[numericColumns.length - 1]
-    const tableControl = seedSummaryTail(control, { numericColumns, moneyColumn })
-    controls.value.push(tableControl)
-    designer.value?.addControl(tableControl)
-    const history = useHistoryStore()
-    history.push({
-      undo: () => removeControl(id),
-      redo: () => {
-        if (!findControl(id)) {
-          controls.value.push(tableControl)
-          designer.value?.addControl(tableControl)
-        }
-      },
-      description: `导入数据表（${payload.sourceName ?? '数据'}）`,
+    const catalog = useFieldCatalogStore()
+    const biz = useBusinessDataStore()
+
+    // 1) sourceId: 每次导入独立 id,避免与上一次注入冲突;
+    //    sourceName: 文件名去后缀,作为数据源展示名
+    const sourceId = `imported-${Date.now()}`
+    const displayName =
+      payload.sourceName?.replace(/\.[^.]+$/, '').trim() || '导入数据'
+
+    // 2) 列改名 → 透传为 label: 把 `{ReportItems[].<key>: label}` 当作 existingFields
+    //    喂给 introspectJson,标注优先,新字段也能拿到 title 改名
+    const existingFields = payload.columns
+      .filter((c) => c.key)
+      .map<FieldDef>((c) => ({
+        path: `ReportItems[].${c.key}`,
+        label: c.title?.trim() || c.key,
+        type: 'string',
+        tableId: 'ReportItems',
+        group: '字段',
+        sort: 0,
+      }))
+
+    // 3) 包装为 { ReportItems: records } —— 与 clientDb / 后端 catalog 路径前缀一致
+    const wrapped: Record<string, unknown> = { ReportItems: records }
+
+    // 4) 注入到字段树(切到当前 source,主动设 activeSourceId)
+    const fieldCount = catalog.injectFromJson(wrapped, {
+      sourceId,
+      sourceName: displayName,
+      existingFields,
     })
-    dirty.value = true
-    selectControl(id)
+
+    // 5) 业务数据同步:同一份包装对象,渲染时 resolveBinding 走 ReportItems[].xxx
+    biz.setFromMatcher(wrapped)
+
+    return { sourceId, fieldCount, recordCount: records.length }
   }
 
   /** 插入页眉/页脚区域控件（§5.14：单例，重复点击聚焦已有色带） */
@@ -1342,7 +1328,7 @@ export const useDesignerStore = defineStore('designer', () => {
     attachCanvas,
     detachCanvas,
     addControlOfType,
-    importTable,
+    importAsFieldSource,
     addZone,
     canMakeLabelGrid,
     convertSelectionToLabelGrid,
