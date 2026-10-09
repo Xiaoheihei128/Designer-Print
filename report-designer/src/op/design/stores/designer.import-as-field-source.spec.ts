@@ -5,17 +5,19 @@
  * ReportItems[].key(违背数据/模板解耦心智,用户反馈"导入就直接匹配了模板")。
  *
  * 新 importAsFieldSource() 行为:
- * 1. records 包装为 { ReportItems: records } 走 introspectJson 推导字段
- * 2. 通过 fieldCatalog.injectFromJson 注入(activeSourceId 切到新 source)
- * 3. 同一份包装对象喂给 businessData(预览用)
- * 4. 列标题改名 → 透传为字段 label
- * 5. 画布 / history 都不动
+ * 1. parseDataFile 保留 envelope(业务信封场景保留原始 {Header, ReportItems, Footer})
+ * 2. introspectJson 走 envelope 推导,Header/Footer 字段也进字段树
+ * 3. 通过 fieldCatalog.injectFromJson 注入(activeSourceId 切到新 source)
+ * 4. 同一份 envelope 喂给 businessData(预览可解析 ReportItems[].xxx / Header.xxx)
+ * 5. 列标题改名 → 透传为字段 label
+ * 6. 画布 / history 都不动
  *
  * 覆盖:
  * - 注入后 activeSourceId / activeSource / activeFields 都指向新数据源
  * - 字段 path 形如 ReportItems[].xxx
+ * - 业务信封场景 Header/Footer 字段也出现在 activeFields(2026-10-09 用户反馈)
  * - 列标题改名 → label 透传
- * - businessData.data = 包装对象,可解析 ReportItems[].xxx
+ * - businessData.data = envelope,可解析 ReportItems[].xxx + Header.xxx
  * - controls 数组无变化(画布未污染)
  * - 空 records → 抛错
  */
@@ -39,6 +41,7 @@ describe('importAsFieldSource —— clientDb 模式', () => {
       { Item: '外观', Result: '合格', Price: 100 },
       { Item: '香气', Result: '符合规定', Price: 13 },
     ]
+    const envelope = { ReportItems: records }
     const beforeControlCount = store.controls.length
 
     const ret = store.importAsFieldSource({
@@ -48,6 +51,7 @@ describe('importAsFieldSource —— clientDb 模式', () => {
         { key: 'Price', title: '单价' },
       ],
       records,
+      envelope,
       sourceName: 'raw-material.json',
     })
 
@@ -74,12 +78,73 @@ describe('importAsFieldSource —— clientDb 模式', () => {
     expect(itemField.label).toBe('检验项目')
     expect(itemField.tableId).toBe('ReportItems')
 
-    // 5) businessData.data 是包装对象
-    expect(biz.data).toStrictEqual({ ReportItems: records })
-    expect(biz.source).toBe('matcher') // setFromMatcher 副作用,语义视为"用户注入"
+    // 5) businessData.data 是 envelope
+    expect(biz.data).toStrictEqual(envelope)
+    expect(biz.source).toBe('matcher')
 
     // 6) 画布零污染
     expect(store.controls.length).toBe(beforeControlCount)
+  })
+
+  it('业务信封:Header/Footer/ReportItems 全部进字段树(2026-10-09 用户反馈)', () => {
+    const store = useDesignerStore()
+    const catalog = useFieldCatalogStore()
+    const biz = useBusinessDataStore()
+
+    const envelope = {
+      Header: {
+        ReportNo: 'RM-2026-00123',
+        MaterialName: '香叶醇',
+        Quantity: 50,
+      },
+      ReportItems: [
+        { Item: '外观', Result: '合格', Price: 100 },
+        { Item: '香气', Result: '符合规定', Price: 13 },
+      ],
+      Footer: {
+        TotalItems: 2,
+        Conclusion: '合格',
+      },
+    }
+    const records = envelope.ReportItems
+
+    const ret = store.importAsFieldSource({
+      columns: [
+        { key: 'Item', title: '检验项目' },
+        { key: 'Result', title: '结果' },
+        { key: 'Price', title: '单价' },
+      ],
+      records,
+      envelope,
+      sourceName: 'raw-material.json',
+    })
+
+    // 3 + 3 + 2 = 8 字段(Header 3 + ReportItems 3 + Footer 2)
+    expect(ret.fieldCount).toBe(8)
+
+    const paths = new Set(catalog.activeFields.map((f) => f.path))
+    expect(paths).toContain('Header.ReportNo')
+    expect(paths).toContain('Header.MaterialName')
+    expect(paths).toContain('Header.Quantity')
+    expect(paths).toContain('ReportItems[].Item')
+    expect(paths).toContain('ReportItems[].Result')
+    expect(paths).toContain('ReportItems[].Price')
+    expect(paths).toContain('Footer.TotalItems')
+    expect(paths).toContain('Footer.Conclusion')
+
+    // 表分组:Header(main) + ReportItems(detail) + Footer(main)
+    const tables = catalog.activeSource?.tables ?? []
+    const tableIds = tables.map((t) => t.id).sort()
+    expect(tableIds).toEqual(['Footer', 'Header', 'ReportItems'])
+
+    // businessData 持有完整 envelope,可解析 Header.ReportNo 与 ReportItems[].Item
+    expect(biz.data).toStrictEqual(envelope)
+
+    // 列改名只对 ReportItems 生效,Header/Footer 沿用 introspectJson 默认(label = key)
+    const itemField = catalog.activeFields.find((f) => f.path === 'ReportItems[].Item')!
+    expect(itemField.label).toBe('检验项目')
+    const reportNoField = catalog.activeFields.find((f) => f.path === 'Header.ReportNo')!
+    expect(reportNoField.label).toBe('ReportNo')
   })
 
   it('列标题为空时 fallback 到 key', () => {
@@ -87,8 +152,9 @@ describe('importAsFieldSource —— clientDb 模式', () => {
     const catalog = useFieldCatalogStore()
 
     store.importAsFieldSource({
-      columns: [{ key: 'Item', title: '' }], // 空标题 → 用 key
+      columns: [{ key: 'Item', title: '' }],
       records: [{ Item: 'x' }],
+      envelope: { ReportItems: [{ Item: 'x' }] },
       sourceName: 'a.json',
     })
 
@@ -103,21 +169,20 @@ describe('importAsFieldSource —— clientDb 模式', () => {
     const r1 = store.importAsFieldSource({
       columns: [{ key: 'A' }],
       records: [{ A: 1 }],
+      envelope: { ReportItems: [{ A: 1 }] },
       sourceName: 'first.json',
     })
-    // 跨 ms 边界,避免 sourceId 撞同时间戳
     await new Promise((resolve) => setTimeout(resolve, 5))
     const r2 = store.importAsFieldSource({
       columns: [{ key: 'B' }],
       records: [{ B: 2 }],
+      envelope: { ReportItems: [{ B: 2 }] },
       sourceName: 'second.json',
     })
 
     expect(r1.sourceId).not.toBe(r2.sourceId)
-    // 后导入的切到 active
     expect(catalog.activeSourceId).toBe(r2.sourceId)
     expect(catalog.activeSource?.name).toBe('second')
-    // 第一次注入的字段还在覆盖层(只是不 active)
     expect(catalog.activeFields.map((f) => f.path)).toEqual(['ReportItems[].B'])
   })
 
@@ -127,6 +192,7 @@ describe('importAsFieldSource —— clientDb 模式', () => {
       store.importAsFieldSource({
         columns: [{ key: 'A', title: 'A' }],
         records: [],
+        envelope: { ReportItems: [] },
         sourceName: 'empty.json',
       }),
     ).toThrow(/没有可导入的数据行/)
@@ -141,10 +207,22 @@ describe('importAsFieldSource —— clientDb 模式', () => {
         { key: '数量', title: '数量' },
       ],
       records: [{ 项目: 'A', 数量: 5 }],
+      envelope: { ReportItems: [{ 项目: 'A', 数量: 5 }] },
       sourceName: 'cn.csv',
     })
     const paths = catalog.activeFields.map((f) => f.path)
-    // 不依赖 sort:用 Set 比对顺序无关
     expect(new Set(paths)).toEqual(new Set(['ReportItems[].项目', 'ReportItems[].数量']))
+  })
+
+  it('缺 envelope 参数 → 抛错', () => {
+    const store = useDesignerStore()
+    expect(() =>
+      // @ts-expect-error 故意缺 envelope
+      store.importAsFieldSource({
+        columns: [{ key: 'A', title: 'A' }],
+        records: [{ A: 1 }],
+        sourceName: 'no-env.json',
+      }),
+    ).toThrow(/envelope 缺失/)
   })
 })

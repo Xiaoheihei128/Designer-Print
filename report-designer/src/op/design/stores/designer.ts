@@ -483,10 +483,12 @@ export const useDesignerStore = defineStore('designer', () => {
   /**
    * 导入数据 → 注册为 clientDb 风格的数据源,字段进字段树由用户拖到模板。
    *
-   * 语义(2026-10-08 用户反馈:旧 importTable 自动建表格+自动绑列违背"数据/模板解耦"心智):
-   * - records 包装为 `{ ReportItems: records }` 后走 introspectJson 推导字段树(路径
-   *   形如 `ReportItems[].Item`,与 createClientDatabaseSource / 后端 catalog 一致)
-   * - 同样这份包装对象作为 businessData.data 喂给预览,渲染时直接解析 `{{ReportItems[].xxx}}`
+   * 语义(2026-10-08 用户反馈:旧 importTable 自动建表格+自动绑列违背"数据/模板解耦"心智;
+   *       2026-10-09 反馈:不要丢掉 Header/Footer 字段):
+   * - envelope 来自 parseDataFile,业务信封场景直接保留原始 {Header, ReportItems, Footer},
+   *   顶层数组场景已经包成 {ReportItems: rows} —— introspectJson 两种都吃,
+   *   字段路径形如 `ReportItems[].Item` / `Header.ReportNo`(与 clientDb / 后端 catalog 一致)
+   * - 同一份 envelope 作为 businessData.data 喂给预览,渲染时直接解析 `{{ReportItems[].xxx}}` / `{{Header.ReportNo}}`
    * - 列标题改名 → 透传为字段 label(introspectJson existingFields 保留语义)
    * - 不创建任何 TableControl;不写 history;画布保持原样
    * - activeSourceId 切到本次导入的 sourceId(独立时间戳,不会与上次冲突)
@@ -499,11 +501,15 @@ export const useDesignerStore = defineStore('designer', () => {
   function importAsFieldSource(payload: {
     columns: ImportColumn[]
     records: Array<Record<string, unknown>>
+    envelope: Record<string, unknown>
     sourceName?: string
   }): { sourceId: string; fieldCount: number; recordCount: number } {
     const records = payload.records
     if (records.length === 0) {
       throw new Error('没有可导入的数据行(可能全部被删除)')
+    }
+    if (!payload.envelope || typeof payload.envelope !== 'object') {
+      throw new Error('envelope 缺失,无法推导字段目录')
     }
 
     const catalog = useFieldCatalogStore()
@@ -517,7 +523,8 @@ export const useDesignerStore = defineStore('designer', () => {
 
     // 2) 列改名 → 透传为 label: 把 `{ReportItems[].<key>: label}` 当作 existingFields
     //    喂给 introspectJson,标注优先,新字段也能拿到 title 改名
-    const existingFields = payload.columns
+    //    Header/Footer 等非数组表不在弹窗 rename UI 里,沿用 introspectJson 默认(label = key)
+    const existingFields: FieldDef[] = payload.columns
       .filter((c) => c.key)
       .map<FieldDef>((c) => ({
         path: `ReportItems[].${c.key}`,
@@ -528,18 +535,15 @@ export const useDesignerStore = defineStore('designer', () => {
         sort: 0,
       }))
 
-    // 3) 包装为 { ReportItems: records } —— 与 clientDb / 后端 catalog 路径前缀一致
-    const wrapped: Record<string, unknown> = { ReportItems: records }
-
-    // 4) 注入到字段树(切到当前 source,主动设 activeSourceId)
-    const fieldCount = catalog.injectFromJson(wrapped, {
+    // 3) envelope 直接喂 introspectJson(支持业务信封的 Header/ReportItems/Footer 全内省)
+    const fieldCount = catalog.injectFromJson(payload.envelope, {
       sourceId,
       sourceName: displayName,
       existingFields,
     })
 
-    // 5) 业务数据同步:同一份包装对象,渲染时 resolveBinding 走 ReportItems[].xxx
-    biz.setFromMatcher(wrapped)
+    // 4) 业务数据同步:同一份 envelope,渲染时 resolveBinding 走 ReportItems[].xxx / Header.xxx
+    biz.setFromMatcher(payload.envelope)
 
     return { sourceId, fieldCount, recordCount: records.length }
   }

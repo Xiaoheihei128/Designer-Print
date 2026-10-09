@@ -124,6 +124,7 @@ function confirmImport(): void {
   const { fieldCount } = store.importAsFieldSource({
     columns: cols.map((c) => ({ key: c.key, title: c.title })),
     records,
+    envelope: parsed.value.envelope,
     sourceName: sourceName.value,
   })
   message.success(

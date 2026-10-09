@@ -21,6 +21,17 @@ export interface ParsedData {
   sourceName: string
   columns: ImportColumn[]
   rows: Array<Record<string, unknown>>
+  /**
+   * 原始信封对象 —— 给字段内省 + businessData 用,与 rows 的关系:
+   * - JSON 业务信封 {Header, ReportItems, Footer} → envelope = 原对象,rows = ReportItems[]
+   * - JSON 顶层数组 [{...}] → envelope = {ReportItems: rows},无 Header/Footer
+   * - CSV / Excel → envelope = {ReportItems: rows},无 Header/Footer
+   *
+   * 字段路径约定(与 clientDb / 后端 catalog 一致):
+   * - 明细数组字段: ReportItems[].<key>
+   * - 主表标量字段: Header.<key>(仅业务信封场景)
+   */
+  envelope: Record<string, unknown>
 }
 
 /**
@@ -88,11 +99,18 @@ export async function parseDataFile(file: File): Promise<ParsedData> {
   const ext = name.toLowerCase().split('.').pop() ?? ''
   const buf = await file.arrayBuffer()
   let rows: Array<Record<string, unknown>>
+  /** 顶层数组场景下保留原 JSON 给 introspectJson;CSV/Excel 也构造等效对象 */
+  let envelope: Record<string, unknown> | null = null
 
   if (ext === 'csv') {
     rows = csvToRecords(new TextDecoder('utf-8').decode(buf))
   } else if (ext === 'json') {
-    rows = normalizeJsonRecords(JSON.parse(new TextDecoder('utf-8').decode(buf)))
+    const parsed = JSON.parse(new TextDecoder('utf-8').decode(buf)) as unknown
+    rows = normalizeJsonRecords(parsed)
+    // ★ 业务信封场景:parse 后保留原对象,字段内省时 Header/Footer 也进字段树
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      envelope = parsed as Record<string, unknown>
+    }
   } else if (ext === 'xlsx' || ext === 'xls') {
     const XLSX = await import('xlsx')
     const wb = XLSX.read(new Uint8Array(buf), { type: 'array' })
@@ -106,5 +124,14 @@ export async function parseDataFile(file: File): Promise<ParsedData> {
 
   if (rows.length === 0) throw new Error('文件中没有可解析的数据行')
 
-  return { sourceName: name, columns: deriveColumns(rows), rows }
+  // 顶层数组 / CSV / Excel 场景:envelope = { ReportItems: rows }
+  // 字段路径形如 ReportItems[].xxx,与 clientDb / 后端 catalog 一致
+  const finalEnvelope = envelope ?? { ReportItems: rows }
+
+  return {
+    sourceName: name,
+    columns: deriveColumns(rows),
+    rows,
+    envelope: finalEnvelope,
+  }
 }
