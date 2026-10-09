@@ -23,18 +23,51 @@ export interface ParsedData {
   rows: Array<Record<string, unknown>>
 }
 
-/** 把任意 JSON 解析结果规整为记录数组（兼容对象数组 / {records|data|items} 信封） */
+/**
+ * 把任意 JSON 解析结果规整为记录数组。
+ *
+ * 支持 3 种结构(优先级从高到低):
+ * 1. 顶层数组 `[{...}, {...}]` —— 直接当记录集
+ * 2. 显式信封 `{records|data|items:[...]}` —— 通用约定
+ * 3. 业务数据信封 `{Header:{...}, ReportItems:[...], Footer:{...}}` —
+ *    检验报告/采购订单等 canonical 结构(主表标量 + 明细数组 + 汇总),
+ *    优先认 ReportItems/Details/Rows/Items/List 这些明细 key,
+ *    兜底取第一个 object 数组(Header/Footer 标量对象被自然跳过)
+ *
+ * 2026-10-08 用户反馈:raw-material.json 走检验报告业务信封(Header+ReportItems+Footer),
+ * 旧解析只认 records/data/items,返回空数组,前端弹"文件中没有可解析的数据行"。
+ * 业务数据文件是 user 落地里最常见的格式,不应该要求手工展平。
+ */
 function normalizeJsonRecords(input: unknown): Record<string, unknown>[] {
   if (Array.isArray(input)) {
     return input.filter((x) => x && typeof x === 'object') as Record<string, unknown>[]
   }
-  if (input && typeof input === 'object') {
-    const obj = input as Record<string, unknown>
-    const arr = obj.records ?? obj.data ?? obj.items
-    if (Array.isArray(arr)) {
-      return arr.filter((x) => x && typeof x === 'object') as Record<string, unknown>[]
+  if (!input || typeof input !== 'object') return []
+  const obj = input as Record<string, unknown>
+
+  // 1) 显式信封
+  const envArr = obj.records ?? obj.data ?? obj.items
+  if (Array.isArray(envArr) && envArr.length > 0) {
+    return envArr.filter((x) => x && typeof x === 'object') as Record<string, unknown>[]
+  }
+
+  // 2) 业务数据信封 —— 按常见 key 顺序找明细数组
+  const businessKeys = ['ReportItems', 'Details', 'Rows', 'Items', 'List']
+  for (const k of businessKeys) {
+    const v = obj[k]
+    if (Array.isArray(v) && v.length > 0 && v.every((x) => x && typeof x === 'object')) {
+      return v as Record<string, unknown>[]
     }
   }
+
+  // 3) 兜底:扫所有顶层字段,取第一个 object 数组
+  //    (Header/Footer 标量对象被 typeof === 'object' && !Array.isArray 排除)
+  for (const v of Object.values(obj)) {
+    if (Array.isArray(v) && v.length > 0 && v.every((x) => x && typeof x === 'object')) {
+      return v as Record<string, unknown>[]
+    }
+  }
+
   return []
 }
 
