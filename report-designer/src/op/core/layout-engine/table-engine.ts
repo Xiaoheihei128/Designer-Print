@@ -95,18 +95,6 @@ export const CELL_PADDING_Y = 1.2
 export const MIN_ROW_HEIGHT = 6
 /** 表头行相对数据行的高度系数 */
 export const HEADER_ROW_FACTOR = 1
-/** 单行 td 边框（mm，b-all/b-horizontal 上下各 0.2；其它边框模式 0）。 */
-export const ROW_BORDER_MM = 0.2
-
-/**
- * 按 control.options.borders 推算单行预留边框高度。
- * sliceTable 与 measureRowHeight 必须同源调用,否则会出现「measure 算 / slice 不算」或反之
- * 的不对称 → 多表衔接 lastBottom 累积 N×0.2mm 漂移(参见 commit 多表衔接累积误差修复)。
- */
-export function calcRowBorder(control: TableControl): number {
-  const borders = control.options?.borders ?? 'all'
-  return borders === 'all' || borders === 'horizontal' ? ROW_BORDER_MM : 0
-}
 
 /* -------------------------------- 模型 -------------------------------- */
 
@@ -123,6 +111,14 @@ export interface TableModel {
   footerRows: RenderRow[]
   /** 解析后的全表数据行（供切片期重算合计；尾行聚合的真理源） */
   dataRows: Array<Record<string, unknown>>
+  /**
+   * ★ 2026-10-16 第十轮:与 dataRows 平行的「父级链」数组,长度 === dataRows.length。
+   *   dataSource 写到最深层(如 `ReportItems[].TestRecord[]`)时,每个 leaf 行的父级链
+   *   从 root 下一层到 leaf 上一层,供 buildRow 注入到 rowCtx.__parentRows,让
+   *   resolveBinding 在 row context 用 parent chain 走路径(父级 sticky / 本行 specific)。
+   *   老模板 / 单层 dataSource / 内嵌数据场景:每项都是空数组 `[]`(rowDepth=1,无父级)。
+   */
+  parentRowsList: unknown[][]
   warnings: RenderWarning[]
   /** 是否为布局网格（无 dataSource 的空白表格，§5.4） */
   isLayoutGrid: boolean
@@ -139,6 +135,184 @@ function asRecord(v: unknown): Record<string, unknown> | null {
   return v !== null && typeof v === 'object' && !Array.isArray(v)
     ? (v as Record<string, unknown>)
     : null
+}
+
+/* ----------------------------- 嵌套数组行扩展(第十轮) ----------------------------- */
+
+/**
+ * ★ 2026-10-16 第十轮:FlatRow —— dataSource 写到最深层后,引擎把嵌套数组
+ *   摊平成 N 行 leaf。每行带 parent chain(从 root 下一层到 row 上一层),
+ *   供 resolveBinding 在 row context 走「父级 sticky」或「本行 specific leaf」。
+ *
+ * 例:dataSource=`ReportItems[].TestRecord[]` + 3 个 ReportItem + 各自 3/2/3 个 TestRecord
+ *   → 8 个 FlatRow,每个:
+ *     { row: TestRecord[i], parentRows: [ReportItem[k]], parentIndexes: [k], path: 'ReportItems[k].TestRecord[i]' }
+ *
+ * 中间层空数组 → 1 行 FlatRow,row=null marker,parentRows 仍记录(用户要的「显示一行空」)。
+ * 中间层 missing(字段不存在)→ 0 行 + DATASOURCE_PATH_BROKEN 警告,walker 终止。
+ */
+export interface FlatRow {
+  /** 当前行(最深层 leaf);中间层空数组时为 null marker */
+  row: unknown
+  /** 父级链,从 root 下一层到 row 上一层,[firstParent, ..., deepestParent] */
+  parentRows: unknown[]
+  /** 对应父级在原数组里的下标,长度 === parentRows.length */
+  parentIndexes: (number | null)[]
+  /** 路径描述,供调试 / 警告用 */
+  path: string
+}
+
+/**
+ * ★ 2026-10-16 第十轮:沿 dataSource 路径(如 `ReportItems[].TestRecord[]`)把嵌套数组
+ *   摊成 FlatRow[]。语义:
+ *   - 每层遇到 `[]` → 展开该层数组,逐项 push FlatRow
+ *   - 中间层 missing(字段不存在)→ 终止 walker,push DATASOURCE_PATH_BROKEN 警告,return 空
+ *   - 中间层是空数组 → 仍 emit 1 行(row=null marker),让用户能看到「父级 sticky」行
+ *   - dataSource 路径无 `[]`(标量)→ return 空(由调用方走老 resolveBinding 逻辑)
+ *   - dataSource 为空 / 解析失败 → 走老逻辑(resolveRows 已发警告)
+ *
+ * @param path  dataSource 路径(可能含 0..N 个 `[]` 段)
+ * @param data  业务数据根
+ * @param warnings  警告列表(append-only)
+ * @param controlId  警告归属 control id
+ */
+export function expandDataSource(
+  path: string,
+  data: Record<string, unknown>,
+  warnings: RenderWarning[],
+  controlId: string,
+): FlatRow[] {
+  if (!path) return []
+  // 简单路径分割:按 . 和 [] 切,但保留 [] 作为一段
+  // 例:`ReportItems[].TestRecord[]` → ['ReportItems', '[]', 'TestRecord', '[]']
+  const segs: string[] = []
+  let cur = ''
+  for (let i = 0; i < path.length; i++) {
+    const ch = path[i]
+    if (ch === '.') {
+      if (cur) { segs.push(cur); cur = '' }
+    } else if (ch === '[' && path[i + 1] === ']') {
+      if (cur) { segs.push(cur); cur = '' }
+      segs.push('[]')
+      i++ // skip ']'
+    } else {
+      cur += ch
+    }
+  }
+  if (cur) segs.push(cur)
+
+  // dataSource 必须含至少一个 `[]`(否则不是数据表数据源,走老逻辑)
+  if (!segs.includes('[]')) return []
+
+  // 用 path[0] 作为根标识符(从 data 取);其余段按顺序走
+  const root = segs[0]
+  if (!root) return []
+  const rootVal = data[root]
+  if (rootVal === undefined) {
+    // data 根里没有这个字段,走老 resolveRows 路径(它会发 DATASOURCE_EMPTY)
+    return []
+  }
+
+  // 栈式 DFS 展开
+  type Frame = {
+    segIdx: number
+    current: unknown
+    parentRows: unknown[]
+    parentIndexes: (number | null)[]
+    pathSoFar: string
+  }
+  const leaves: FlatRow[] = []
+  const stack: Frame[] = [{
+    segIdx: 1, // segs[0] 已是根,从 segs[1] 开始走
+    current: rootVal,
+    parentRows: [],
+    parentIndexes: [],
+    pathSoFar: root,
+  }]
+
+  while (stack.length > 0) {
+    const frame = stack.pop()!
+    if (frame.segIdx >= segs.length) {
+      // 走完所有段,emit leaf
+      leaves.push({
+        row: frame.current,
+        parentRows: frame.parentRows,
+        parentIndexes: frame.parentIndexes,
+        path: frame.pathSoFar,
+      })
+      continue
+    }
+    const seg = segs[frame.segIdx]
+    if (seg === '[]') {
+      // 展开当前数组
+      if (!Array.isArray(frame.current)) {
+        // 当前不是数组,但要展开 → 字段不存在或不是数组,警告并终止此帧
+        warnings.push({
+          code: 'DATASOURCE_PATH_BROKEN',
+          message: `表格数据源 "${path}" 在 "${frame.pathSoFar}" 处中断(期望数组,实际为 ${frame.current === null ? 'null' : typeof frame.current},或字段不存在)`,
+          controlId,
+        })
+        continue
+      }
+      if (frame.current.length === 0) {
+        // 空数组 → emit 1 行 null marker,parentRows 保留(用户要的「显示一行空」)
+        leaves.push({
+          row: null,
+          parentRows: frame.parentRows,
+          parentIndexes: frame.parentIndexes,
+          path: frame.pathSoFar + '[]',
+        })
+        continue
+      }
+      // 正常展开,逐项 push 到 stack
+      // ★ 关键:parentRows 推入「项本身」,不是数组。
+      //   例:dataSource=ReportItems[].TestRecord[],逐层:ReportItems→ReportItem→TestRecord
+      //   对 TestRecord[i] 来说,parentRows[0] = ReportItem[k](是父级对象,不是数组)
+      //   这样 resolveBinding('ReportItems[].AnalysisItem') 走 parentRows[0].AnalysisItem
+      //   就能拿到本 TestRecord 所属 ReportItem 的 AnalysisItem(sticky 重复)。
+      //   修前:parentRows[0] = ReportItems 数组 → AnalysisItem 在数组上没有 → undefined
+      for (let i = frame.current.length - 1; i >= 0; i--) {
+        const item = frame.current[i]
+        const itemPath = `${frame.pathSoFar}[${i}]`
+        stack.push({
+          segIdx: frame.segIdx + 1,
+          current: item,
+          parentRows: [...frame.parentRows, item],
+          parentIndexes: [...frame.parentIndexes, i],
+          pathSoFar: itemPath,
+        })
+      }
+    } else {
+      // 普通段:.X
+      if (frame.current === null || frame.current === undefined) {
+        // 中间层是 null/undefined,无法继续走 .X,终止
+        warnings.push({
+          code: 'DATASOURCE_PATH_BROKEN',
+          message: `表格数据源 "${path}" 在 "${frame.pathSoFar}" 处中断(中间层是 ${frame.current === null ? 'null' : 'undefined'},无法访问 .${seg})`,
+          controlId,
+        })
+        continue
+      }
+      const rec = frame.current as Record<string, unknown>
+      if (!(seg in rec)) {
+        warnings.push({
+          code: 'DATASOURCE_PATH_BROKEN',
+          message: `表格数据源 "${path}" 在 "${frame.pathSoFar}" 处中断(字段 "${seg}" 不存在)`,
+          controlId,
+        })
+        continue
+      }
+      stack.push({
+        segIdx: frame.segIdx + 1,
+        current: rec[seg],
+        parentRows: frame.parentRows,
+        parentIndexes: frame.parentIndexes,
+        pathSoFar: `${frame.pathSoFar}.${seg}`,
+      })
+    }
+  }
+
+  return leaves
 }
 
 /**
@@ -162,7 +336,7 @@ function resolveRows(
   control: TableControl,
   ctx: EvalContext,
   warnings: RenderWarning[],
-): Array<Record<string, unknown>> {
+): FlatRow[] {
   const path = control.dataSource?.trim()
   const embedded = embeddedRows(control)
 
@@ -176,15 +350,25 @@ function resolveRows(
         controlId: control.id,
       })
     }
-    return embedded
+    // 内嵌数据没父级链,每个 leaf 配一个空 parentRows
+    return embedded.map((r) => ({ row: r, parentRows: [], parentIndexes: [], path: '__embedded__' }))
   }
 
   if (path) {
+    // ★ 第十轮:dataSource 含 `[]` 走 expandDataSource(嵌套数组行扩展)
+    if (path.includes('[]')) {
+      const flatRows = expandDataSource(path, ctx.data, warnings, control.id)
+      if (flatRows.length > 0) return flatRows
+      // expandDataSource 没产出(走不通或非数组),落到下面老逻辑
+    }
+
     const raw = resolveBinding(path, ctx)
     if (raw === null || raw === undefined) {
       // 业务数据里找不到 dataSource 指向的字段：回退到 control.data（兼容老模板/导入场景），
       // 没有内嵌数据再告警，避免新模型下沉默地丢失可见的明细行。
-      if (embedded.length) return embedded
+      if (embedded.length) {
+        return embedded.map((r) => ({ row: r, parentRows: [], parentIndexes: [], path: '__fallback_embedded__' }))
+      }
       warnings.push({
         code: 'DATASOURCE_EMPTY',
         message: `表格数据源 "${path}" 在数据中不存在`,
@@ -194,7 +378,9 @@ function resolveRows(
     }
 
     if (!Array.isArray(raw)) {
-      if (embedded.length) return embedded
+      if (embedded.length) {
+        return embedded.map((r) => ({ row: r, parentRows: [], parentIndexes: [], path: '__fallback_embedded__' }))
+      }
       warnings.push({
         code: 'DATASOURCE_NOT_ARRAY',
         message: `表格数据源 "${path}" 不是数组（实际为 ${typeof raw}）`,
@@ -204,25 +390,27 @@ function resolveRows(
     }
 
     const merge = control.options?.mergeSheets ?? false
-    const out: Array<Record<string, unknown>> = []
+    const out: FlatRow[] = []
     for (const item of raw) {
       if (Array.isArray(item)) {
         // 多单合并：嵌套数组扁平化；未开启合并时忽略嵌套数组（避免打出乱序内容）
         if (merge) {
           for (const sub of item) {
             const rec = asRecord(sub)
-            if (rec) out.push(rec)
+            if (rec) out.push({ row: rec, parentRows: [], parentIndexes: [], path: `${path}[merge]` })
           }
         }
         continue
       }
       const rec = asRecord(item)
-      if (rec) out.push(rec)
+      if (rec) out.push({ row: rec, parentRows: [], parentIndexes: [], path: path })
     }
 
     if (out.length === 0) {
       // dataSource 解析为空数组：回退到 control.data（兼容老模板/导入场景）
-      if (embedded.length) return embedded
+      if (embedded.length) {
+        return embedded.map((r) => ({ row: r, parentRows: [], parentIndexes: [], path: '__fallback_embedded__' }))
+      }
       warnings.push({
         code: 'DATASOURCE_EMPTY',
         message: `表格数据源 "${path}" 为空数组`,
@@ -242,7 +430,7 @@ function resolveRows(
       controlId: control.id,
     })
   }
-  return embedded
+  return embedded.map((r) => ({ row: r, parentRows: [], parentIndexes: [], path: '__no_datasource__' }))
 }
 
 /* ------------------------------- 列宽归一化 ------------------------------ */
@@ -485,11 +673,7 @@ function measureRowHeight(
     const effectiveH = Math.max(heightMm, cellPartH)
     if (effectiveH > maxH) maxH = effectiveH
   }
-  // ★ 含 border:让 sliceTable 的 lastBottom = 真实盒高,避免多表衔接累积 N×0.2mm 漂移。
-  // CSS tr 用 style="height:Xmm" 强制盒高,border 在 box 内(不撑盒子),所以测量值 = 真实盒高。
-  // rowHeightMode='fixed' 时不加(用户显式指定行高,加 0.2mm 会与用户意图错位)。
-  const rowBorder = calcRowBorder(control)
-  return Math.max(MIN_ROW_HEIGHT, maxH + CELL_PADDING_Y * 2 + rowBorder)
+  return Math.max(MIN_ROW_HEIGHT, maxH + CELL_PADDING_Y * 2)
 }
 
 /**
@@ -707,18 +891,35 @@ export function buildTableModel({
       rows.push(buildStaticRow(grid.cells[r] ?? [], heights[r], spanLayout[r]!))
     }
     flushErrors()
-    return { control, columns, columnWidths, headerRows, rows, footerRows: [], dataRows: [], warnings, isLayoutGrid: true }
+    return {
+      control,
+      columns,
+      columnWidths,
+      headerRows,
+      rows,
+      footerRows: [],
+      dataRows: [],
+      parentRowsList: [],
+      warnings,
+      isLayoutGrid: true,
+    }
   }
 
   /* ── 数据行 ── */
-  let dataRows = resolveRows(control, ctx, warnings)
+  // ★ 第十轮:resolveRows 返回 FlatRow[];拆成 dataRows(leaf Records,给 planRows / 聚合用)
+  //   + parentRowsList(父级链,供 buildRow 注入 ctx.__parentRows)
+  let flatRows = resolveRows(control, ctx, warnings)
 
   if (control.options?.skipEmptyRows) {
     const fields = columns.map((c) => c.field).filter((f): f is string => Boolean(f))
-    dataRows = dataRows.filter((r) => !isEmptyRow(r, fields))
+    // isEmptyRow 只看 leaf record,不影响 parent chain
+    flatRows = flatRows.filter((fr) => !isEmptyRow(fr.row as Record<string, unknown>, fields))
   }
 
-  const plans = planRows({ control, rows: dataRows, ctx })
+  const dataRows = flatRows.map((fr) => fr.row as Record<string, unknown>)
+  const parentRowsList: unknown[][] = flatRows.map((fr) => fr.parentRows)
+
+  const plans = planRows({ control, rows: dataRows, parentRowsList, ctx })
 
   /** 与列 1:1 对齐的行（组头 / 小计 / 合计）的测量几何 */
   const columnGeo: RowGeometry = {
@@ -764,7 +965,14 @@ export function buildTableModel({
     }
 
     // 数据行：内容与样式都由"数据样例行"模板驱动（含 colSpan 合并；rowSpan 强制为 1）
-    const rowCtx: EvalContext = { ...ctx, row: plan.row, rowIndex: plan.dataIndex ?? 0 }
+    // ★ 第十轮:从 parentRowsList 拿父级链,注入 ctx.__parentRows,让 resolveBinding 在 row context
+    //   走 parent chain(父级 sticky / 本行 specific leaf)
+    const rowCtx: EvalContext = {
+      ...ctx,
+      row: plan.row,
+      rowIndex: plan.dataIndex ?? 0,
+      __parentRows: parentRowsList[plan.dataIndex ?? 0],
+    }
     const built = buildRowFrom(template, templateSpan, (cell, col) => {
       const t = dataCellText(cell, col, rowCtx, errors, svgLookup)
       return applyCellStyle(
@@ -1026,7 +1234,18 @@ function buildFooterRow(rowCells: TableCell[], spanRow: CellSpan[]): RenderRow {
 
   flushErrors()
 
-  return { control, columns, columnWidths, headerRows, rows, footerRows, dataRows, warnings, isLayoutGrid: false }
+  return {
+    control,
+    columns,
+    columnWidths,
+    headerRows,
+    rows,
+    footerRows,
+    dataRows,
+    parentRowsList,
+    warnings,
+    isLayoutGrid: false,
+  }
 }
 
 /* -------------------------------- 切片 -------------------------------- */
@@ -1076,16 +1295,17 @@ export function sliceTable(model: TableModel, req: SliceRequest): SliceResult {
   const repeatFooter = opts.repeatFooter ?? true
 
   const headerRows = isFirst || repeatHeader ? model.headerRows : []
-  // ★ measureRowHeight 已含 border(见 calcRowBorder),sliceTable 不再二次 +rowBorder。
-  // 历史注释「未计入测量行高,渲染时逐行累积」的前提已修复 —— tr 用 height:Xmm 强制盒高,
-  // border 在 box 内不撑盒子。sliceTable 此处不再累加 border,所有 ∑ 都是真实盒高。
-  const headerH = sumRowHeights(headerRows)
+  // td 0.2mm 边框（b-all / b-horizontal 的 border-top）未计入测量行高，渲染时逐行累积，
+  // 会让切片实际底部超过预算、压到页脚/页面边缘。按行预留边框：宁少排一行，不压页脚。
+  const borders = opts.borders ?? 'all'
+  const rowBorder = borders === 'all' || borders === 'horizontal' ? 0.2 : 0
+  const headerH = sumRowHeights(headerRows) + headerRows.length * rowBorder
   // 尾行按"是否每页都出现"拆分预算，避免非末页为总计/大写行预留留白：
   // - 每页固定：本页合计 + 静态尾行（repeatFooter 时）
   // - 仅末页：总计 + 大写金额 + 静态尾行（repeatFooter 关时）
   const pageFooterH = model.footerRows
     .filter((f) => f.footerKind === 'pageSubtotal' || (f.footerKind === 'static' && repeatFooter))
-    .reduce((s, r) => s + r.height, 0)
+    .reduce((s, r) => s + r.height + rowBorder, 0)
   const lastFooterH = model.footerRows
     .filter(
       (f) =>
@@ -1093,7 +1313,7 @@ export function sliceTable(model: TableModel, req: SliceRequest): SliceResult {
         f.footerKind === 'capital' ||
         (f.footerKind === 'static' && !repeatFooter),
     )
-    .reduce((s, r) => s + r.height, 0)
+    .reduce((s, r) => s + r.height + rowBorder, 0)
 
   // 固定每页行数（pageRows 为数字时强制分页）
   const forcedRows =
@@ -1141,7 +1361,7 @@ export function sliceTable(model: TableModel, req: SliceRequest): SliceResult {
 
   while (i < model.rows.length) {
     const row = model.rows[i]!
-    const rowH = row.height
+    const rowH = row.height + rowBorder
     if (forcedRows !== null && picked.length >= forcedRows) break
 
     if (used + rowH > budget) {
@@ -1229,7 +1449,7 @@ export function sliceTable(model: TableModel, req: SliceRequest): SliceResult {
   }
   if (fixBottomActive) {
     // 补空可用预算 = 总可用 - 表头 - 已用数据行 - 本页表尾预留 - 离页底留白
-    const footerSum = sumRowHeights(footerRows)
+    const footerSum = sumRowHeights(footerRows) + footerRows.length * rowBorder
     let remainBudget =
       req.avail - headerH - used - pageFooterH - footerSum - (opts.fixBottomMargin ?? 0)
     // blank 行高：取「MIN_ROW_HEIGHT」与「已 picked 数据行均高」中较大者，保证视觉与数据行一致
@@ -1256,17 +1476,17 @@ export function sliceTable(model: TableModel, req: SliceRequest): SliceResult {
       picked.filter((r) => r.kind === 'data').length > minDataKeep
     ) {
       const last = picked.pop()!
-      used -= last.height
+      used -= last.height + rowBorder
       if (fixBottomMode === 'fill') {
         // fill：就地替换为同高 blank 行，picked 长度不变、dataCount 不变、isLast 不变
         const replacement = buildBlankPlans(1, last.height, model.columnWidths)
         picked.push(...replacement)
-        // 与补空 n>0 分支一致：blank 行需把 height 计回 used，
+        // 与补空 n>0 分支一致：blank 行需把 height+border 计回 used，
         // 否则末尾 height 字段少算让位替换行的占用
-        used += replacement.reduce((s, r) => s + r.height, 0)
+        used += replacement.reduce((s, r) => s + r.height + rowBorder, 0)
       }
       // count 模式：minDataKeep=∞ → 此分支不会进入
-      remainBudget += last.height
+      remainBudget += last.height + rowBorder
       blankH = Math.max(MIN_ROW_HEIGHT, avgDataRowHeight(picked))
     }
     if (remainBudget >= blankH) {
@@ -1280,7 +1500,7 @@ export function sliceTable(model: TableModel, req: SliceRequest): SliceResult {
       if (n > 0) {
         const blanks = buildBlankPlans(n, blankH, model.columnWidths)
         picked.push(...blanks)
-        used += blanks.reduce((s, r) => s + r.height, 0)
+        used += blanks.reduce((s, r) => s + r.height + rowBorder, 0)
       }
     }
   }
@@ -1290,7 +1510,7 @@ export function sliceTable(model: TableModel, req: SliceRequest): SliceResult {
     rows: picked,
     footerRows,
     nextStart: i,
-    height: headerH + used + sumRowHeights(footerRows),
+    height: headerH + used + sumRowHeights(footerRows) + footerRows.length * rowBorder,
     isLast,
     warnings,
   }

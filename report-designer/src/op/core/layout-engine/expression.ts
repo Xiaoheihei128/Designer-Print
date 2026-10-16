@@ -354,6 +354,77 @@ function evalPathWithEach(
   ctx: EvalContext,
   scope?: Record<string, unknown>,
 ): unknown {
+  // ★ 2026-10-16 第十轮:row context + __parentRows(且有真父级链)→ 用 parent chain 走路径
+  //   旧行为(无 __parentRows 或 parentRows 为空):保持逐字节兼容
+  //     - 单层 dataSource('items') + 列字段('price')→ resolveRoot → ctx.row.price(老语义)
+  //     - 嵌套路径('ReportItems[].TestRecord[].X')无 row 上下文→ 数组展开(老 flatten 语义)
+  //   新行为(有 __parentRows 且长度 > 0):
+  //     - 'ReportItems[].X' → parentRows[0].X(sticky 父级)
+  //     - 'ReportItems[].TestRecord[].X' → row.X(本行 specific leaf)
+  //     - 'ReportItems.X'(无 [])→ ctx.data.ReportItems.X(取根数组的字段,典型多根场景)
+  // ★ 关键:__parentRows 长度 > 0 才走新逻辑;长度 === 0 时虽然标记字段存在,
+  //   但语义上「无父级链」,应走老逻辑(row 优先)以保持 v9 之前所有列字段逐字节兼容。
+  if (ctx.__parentRows && ctx.__parentRows.length > 0) {
+    const segs = [head, ...rest]
+    const N = segs.filter((s) => s === '[]').length
+    const rowDepth = ctx.__parentRows.length + 1
+    if (N > rowDepth) {
+      // path 深于 rowDepth(列字段比 dataSource 还深)→ 拿不到,返回 undefined
+      // 调用方(表格建模)会同时发 PATH_DEEPER_THAN_DATASOURCE 警告
+      return undefined
+    }
+    if (N === 0) {
+      // ★ 列字段无 [] → 走 row(本行 leaf 字段)
+      //   这是用户实际想要的:TestRecord 行的 RecordNo/Operator 都是 row.X(per-row specific)
+      //   父级 sticky 字段必须显式写 'ReportItems[].X'(含 [])才能走父级
+      //   走老 resolveRoot:row 优先(支持 'data.X'/'row.X' 别名 + scope)
+      let cur: unknown = resolveRoot(head, ctx, scope)
+      let i = 0
+      while (i < rest.length) {
+        if (cur === null || cur === undefined) return undefined
+        const seg = rest[i]
+        // rest 不含 '[]'(因为 N=0),都是普通段
+        const key = typeof seg === 'string' ? seg : String(evalNode(seg, ctx, scope))
+        cur = readProp(cur, key)
+        i++
+      }
+      return cur
+    }
+    // 决定起点对象
+    let start: unknown
+    if (N <= ctx.__parentRows.length) {
+      // path 深度 < rowDepth → 走对应层级的 parent(父级 sticky 重复)
+      start = ctx.__parentRows[N - 1]
+    } else {
+      // N === rowDepth → 走 row 自身(本行 specific leaf)
+      start = ctx.row
+    }
+    // 跳过前 N 个 '[]' 段(已用 parent chain 解析)
+    let segIdx = 0
+    let bracketsSkipped = 0
+    while (segIdx < segs.length && bracketsSkipped < N) {
+      if (segs[segIdx] === '[]') bracketsSkipped++
+      segIdx++
+    }
+    // 走剩余段(只可能是普通 .key 或 [idx] 索引)
+    let cur: unknown = start
+    while (segIdx < segs.length) {
+      // 走不下去(cur 是 null/undefined,典型场景:row=null marker 表示中间层空数组)
+      // → 返回 undefined,让调用方降级为「空 cell」(不要把 null 透出,语义不清)
+      if (cur === null || cur === undefined) return undefined
+      const seg = segs[segIdx]
+      if (typeof seg === 'string' && seg !== '[]') {
+        cur = readProp(cur, seg)
+      } else if (typeof seg !== 'string') {
+        // 索引表达式如 [0],求值后取属性
+        const key = String(evalNode(seg, ctx, scope))
+        cur = readProp(cur, key)
+      }
+      segIdx++
+    }
+    return cur
+  }
+  // 旧行为:无 __parentRows → 数组展开(供静态文字 / aggregate / v9 单元用)
   let cur: unknown = resolveRoot(head, ctx, scope)
   // 剩余段中可能含多个 "[]",分阶段处理:找到第一个 "[]",对当前 cur 数组 flatMap 应用
   // 它之后到下一个 "[]" 或末尾的段,然后若还有 "[]" 就递归。

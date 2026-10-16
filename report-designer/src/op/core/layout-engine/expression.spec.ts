@@ -235,3 +235,172 @@ describe('USER REPRO 2026-10-16 第九轮:嵌套数组路径 ReportItems[].TestR
     expect(r).toEqual(['外观', '粘度'])
   })
 })
+
+// ★ 2026-10-16 第十轮:用户反馈 v9 fix 让 TestRecord 字段被 join 到一个 cell,
+//   实际期望 8 行(每个 TestRecord 一行),父级字段(AnalysisItem)sticky 重复。
+// 根因:v9 只修路径解析返回 array,没修「行数随最深层数组扩张」。
+// 设计决策(A1+B1+C1):dataSource 写到最深层、resolveBinding 在 row context 用 __parentRows 走路径。
+describe('USER REPRO 2026-10-16 第十轮:嵌套数组行扩展 — resolveBinding 在 row context 用 parent chain', () => {
+  const data = {
+    ReportItems: [
+      {
+        AnalysisItem: '外观',
+        TestStandard: '无色透明液体',
+        TestRecord: [
+          { RecordNo: 'R001', Operator: '检验员A' },
+          { RecordNo: 'R002', Operator: '检验员A1' },
+          { RecordNo: 'R003', Operator: '检验员A2' },
+        ],
+      },
+      {
+        AnalysisItem: '粘度',
+        TestStandard: '12000~15000',
+        TestRecord: [
+          { RecordNo: 'R008', Operator: '检验员A2' },
+          { RecordNo: 'R023', Operator: '检验员A' },
+        ],
+      },
+      {
+        AnalysisItem: '固含量',
+        TestStandard: '≥98%',
+        TestRecord: [
+          { RecordNo: 'R004', Operator: '检验员B' },
+          { RecordNo: 'R005', Operator: '检验员B1' },
+          { RecordNo: 'R006', Operator: '检验员B2' },
+        ],
+      },
+    ],
+  }
+
+  it('★★★ row=TestRecord[0][0] 时 ReportItems[].AnalysisItem 应 sticky 返回 "外观"', () => {
+    const flatRow = data.ReportItems[0]!.TestRecord[0]!
+    const ctx = {
+      data,
+      row: flatRow,
+      __parentRows: [data.ReportItems[0]!],
+    } as unknown as { data: typeof data; row: unknown; __parentRows: unknown[] }
+    const r = resolveBinding('ReportItems[].AnalysisItem', ctx as never)
+    expect(r).toBe('外观')
+  })
+
+  it('row=TestRecord[0][1] 时 ReportItems[].AnalysisItem 仍应 sticky 返回 "外观" (不是 "粘度")', () => {
+    const ctx = {
+      data,
+      row: data.ReportItems[0]!.TestRecord[1]!,
+      __parentRows: [data.ReportItems[0]!],
+    } as never
+    const r = resolveBinding('ReportItems[].AnalysisItem', ctx as never)
+    expect(r).toBe('外观')
+  })
+
+  it('row=TestRecord[1][0] 时 ReportItems[].AnalysisItem 应返回 "粘度" (sticky 切父级)', () => {
+    const ctx = {
+      data,
+      row: data.ReportItems[1]!.TestRecord[0]!,
+      __parentRows: [data.ReportItems[1]!],
+    } as never
+    const r = resolveBinding('ReportItems[].AnalysisItem', ctx as never)
+    expect(r).toBe('粘度')
+  })
+
+  it('row=TestRecord[0][0] 时 ReportItems[].TestRecord[].RecordNo 应返回 "R001" (本行 specific)', () => {
+    const ctx = {
+      data,
+      row: data.ReportItems[0]!.TestRecord[0]!,
+      __parentRows: [data.ReportItems[0]!],
+    } as never
+    const r = resolveBinding('ReportItems[].TestRecord[].RecordNo', ctx as never)
+    expect(r).toBe('R001')
+  })
+
+  it('row=TestRecord[0][1] 时 ReportItems[].TestRecord[].RecordNo 应返回 "R002"', () => {
+    const ctx = {
+      data,
+      row: data.ReportItems[0]!.TestRecord[1]!,
+      __parentRows: [data.ReportItems[0]!],
+    } as never
+    const r = resolveBinding('ReportItems[].TestRecord[].RecordNo', ctx as never)
+    expect(r).toBe('R002')
+  })
+
+  it('row=TestRecord[1][0] 时 ReportItems[].TestRecord[].Operator 应返回 "检验员A2"', () => {
+    const ctx = {
+      data,
+      row: data.ReportItems[1]!.TestRecord[0]!,
+      __parentRows: [data.ReportItems[1]!],
+    } as never
+    const r = resolveBinding('ReportItems[].TestRecord[].Operator', ctx as never)
+    expect(r).toBe('检验员A2')
+  })
+
+  it('row=TestRecord[2][2] 时 ReportItems[].TestStandard 应返回 "≥98%" (sticky 切到第三个 ReportItem)', () => {
+    const ctx = {
+      data,
+      row: data.ReportItems[2]!.TestRecord[2]!,
+      __parentRows: [data.ReportItems[2]!],
+    } as never
+    const r = resolveBinding('ReportItems[].TestStandard', ctx as never)
+    expect(r).toBe('≥98%')
+  })
+
+  it('row=null marker(中间层空数组)时 ReportItems[].AnalysisItem 仍应 sticky 返回 父级值', () => {
+    // 模拟 ReportItems[1].TestRecord=[] 的场景:row=null,parentRows 仍有值
+    const ctx = {
+      data,
+      row: null,
+      __parentRows: [data.ReportItems[1]!],
+    } as never
+    const r = resolveBinding('ReportItems[].AnalysisItem', ctx as never)
+    expect(r).toBe('粘度')
+  })
+
+  it('row=null marker 时 ReportItems[].TestRecord[].RecordNo 应返回 undefined (本行无值)', () => {
+    const ctx = {
+      data,
+      row: null,
+      __parentRows: [data.ReportItems[1]!],
+    } as never
+    const r = resolveBinding('ReportItems[].TestRecord[].RecordNo', ctx as never)
+    expect(r).toBeUndefined()
+  })
+
+  it('path 深于 dataSource 时 (3 层 [] 在 2 层 row) 应返回 undefined', () => {
+    // 模拟 dataSource=ReportItems[].TestRecord[] (rowDepth=2),但 col 写了 3 层
+    const ctx = {
+      data,
+      row: data.ReportItems[0]!.TestRecord[0]!,
+      __parentRows: [data.ReportItems[0]!],
+    } as never
+    const r = resolveBinding('ReportItems[].TestRecord[].SubRecord[].X', ctx as never)
+    expect(r).toBeUndefined()
+  })
+
+  it('无 __parentRows 的 row context 走老回退(strip 前缀) — 零回归', () => {
+    // 老代码路径:没有 __parentRows,沿用 v9 的 strip 前缀 + row resolveRoot 优先
+    // resolveBinding 第一段:tail = 'AnalysisItem',evaluate('AnalysisItem', { row: ReportItem[0] })
+    //   → resolveRoot('AnalysisItem', ctx) 命中 ctx.row.AnalysisItem = '外观'
+    //   → 第一段就 return '外观'(单值,不是数组)
+    const ctx = { data, row: data.ReportItems[0]! } as never
+    const r = resolveBinding('ReportItems[].AnalysisItem', ctx)
+    expect(r).toBe('外观')
+  })
+
+  it('3 层深度:row=SubRecord 时 parentRows=[ReportItem,TestRecord],path ReportItems[].TestRecord[].X 走 parentRows[1]', () => {
+    // 模拟 dataSource=ReportItems[].TestRecord[].SubRecord[] 的 3 层场景
+    const sub = { Y: 'valY' }
+    const rec = { RecordNo: 'R001', SubRecord: [sub] }
+    const item = { AnalysisItem: '外观', TestRecord: [rec] }
+    const d3 = { ReportItems: [item] }
+    const ctx = {
+      data: d3,
+      row: sub,
+      __parentRows: [item, rec],
+    } as never
+    // path N=1 → parentRows[0] = item, 走 ['AnalysisItem'] = '外观'
+    expect(resolveBinding('ReportItems[].AnalysisItem', ctx as never)).toBe('外观')
+    // path N=2 → parentRows[1] = rec, 走 ['RecordNo'] = 'R001'
+    expect(resolveBinding('ReportItems[].TestRecord[].RecordNo', ctx as never)).toBe('R001')
+    // path N=3 → row = sub, 走 ['Y'] = 'valY'
+    expect(resolveBinding('ReportItems[].TestRecord[].SubRecord[].Y', ctx as never)).toBe('valY')
+  })
+})

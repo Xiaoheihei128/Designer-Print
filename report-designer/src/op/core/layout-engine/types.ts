@@ -307,6 +307,17 @@ export interface EvalContext {
   page?: number
   /** 总页数 */
   pages?: number
+  /**
+   * ★ 2026-10-16 第十轮:父级链(嵌套数组行扩展)
+   * dataSource 写到最深层(如 ReportItems[].TestRecord[])时,引擎把它摊成 N 行 leaf,
+   * 每行带 parent chain(从 root 下一层到 row 上一层,顺序: [firstParent, ..., deepestParent])。
+   * resolveBinding 在 row context 优先用 parent chain 走路径:
+   *   path `ReportItems[].X` (1 个 `[]`) → parentRows[0].X
+   *   path `ReportItems[].TestRecord[].X` (2 个 `[]`,匹配 rowDepth) → row.X
+   *   path `ReportItems[].TestRecord[].SubRecord[].X` (3 个 `[]`,rowDepth=2) → undefined (path 深于 row)
+   * 命名 `__` 前缀:内部用,不暴露给表达式本身。
+   */
+  __parentRows?: unknown[]
 }
 
 /** 分页保护上限：防止死循环 / 恶意数据把浏览器打爆 */

@@ -142,3 +142,122 @@ describe('Table dataSource 误用回归', () => {
     )).toEqual([])
   })
 })
+
+/* ========== 2026-10-16 第十轮:嵌套数组行扩展(ReportItems[].TestRecord[]) ========== */
+
+describe('Table dataSource 嵌套数组行扩展(第十轮)', () => {
+  const measurer = createCjkMeasurer()
+
+  /**
+   * 构造「项目 + 子项」数据。
+   * 例:items=2, children=[3,2] → 5 个 TestRecord leaf 行
+   */
+  function makeNestedData(items: number, children: number[]): Record<string, unknown> {
+    return {
+      Header: { ReportNo: 'RM-2026-00123', ReportDate: '2026-08-12' },
+      ReportItems: Array.from({ length: items }, (_, i) => ({
+        AnalysisItem: ['外观', '香气', '含量'][i % 3] ?? `项目${i + 1}`,
+        TestStandard: '符合规定',
+        TestRecord: Array.from({ length: children[i] ?? 0 }, (_, j) => ({
+          RecordNo: `R${String(i + 1).padStart(2, '0')}${String(j + 1).padStart(2, '0')}`,
+          Operator: ['张三', '李四', '王五'][j % 3] ?? `op${j + 1}`,
+          FinalVal: `${99 + i * 0.1 + j * 0.01}`,
+        })),
+      })),
+    }
+  }
+
+  /**
+   * 构造一个 dataSource=最深层的表模板 + 4 列(父级 sticky 2 + 本行 specific 2)
+   */
+  function makeNestedTableTemplate(dataSource: string): TemplateData<AnyControl> {
+    const table: TableControl = {
+      id: 'tbl',
+      type: 'table',
+      left: 10,
+      top: 10,
+      width: 120,
+      height: 50,
+      dataSource,
+      columns: [
+        // 父级 sticky 列(从 ReportItem 取)
+        { field: 'ReportItems[].AnalysisItem', title: '项目', width: 40, align: 'left' },
+        { field: 'ReportItems[].TestStandard', title: '标准', width: 30, align: 'left' },
+        // 本行 specific leaf 列(从 TestRecord 取)
+        { field: 'RecordNo', title: '记录号', width: 30, align: 'center' },
+        { field: 'Operator', title: '操作员', width: 20, align: 'center' },
+      ],
+      options: { repeatHeader: true, pageRows: 'auto' },
+      printable: true,
+    } as unknown as TableControl
+    return {
+      version: '1.0',
+      document: {
+        type: 'report',
+        page: {
+          width: 210,
+          height: 297,
+          unit: 'mm',
+          orientation: 'portrait',
+          margin: { top: 10, right: 10, bottom: 10, left: 10 },
+        },
+        sections: [
+          { type: 'body', components: [table] },
+        ],
+      },
+    }
+  }
+
+  it('dataSource=ReportItems[].TestRecord[] → 8 行(3+2+3),父级 sticky 重复', async () => {
+    const res = await render({
+      template: makeNestedTableTemplate('ReportItems[].TestRecord[]'),
+      data: makeNestedData(3, [3, 2, 3]),
+      layout: { measurer },
+    })
+
+    // 8 行 leaf
+    const dataRows = res.html.match(/<tr class="is-data"/g) ?? []
+    expect(dataRows.length).toBe(8)
+    // 父级 sticky:每个 leaf 行都显示所属 ReportItem 的 AnalysisItem
+    // 3 + 2 + 3 = 8,前 3 行 = 外观,中间 2 行 = 香气,最后 3 行 = 含量
+    const projectCol = res.html.match(/<tr class="is-data"[\s\S]*?<\/tr>/g) ?? []
+    expect(projectCol[0]).toContain('外观')
+    expect(projectCol[0]).toContain('符合规定')
+    expect(projectCol[2]).toContain('外观') // 重复(sticky)
+    expect(projectCol[3]).toContain('香气')
+    expect(projectCol[5]).toContain('含量')
+    // 本行 specific:RecordNo 递增(R0101, R0102, R0103 / R0201, R0202 / R0301, R0302, R0303)
+    expect(projectCol[0]).toContain('R0101') // i=0, j=0
+    expect(projectCol[0]).toContain('张三')
+    expect(projectCol[3]).toContain('R0201') // i=1, j=0
+  })
+
+  it('dataSource=ReportItems[].TestRecord[] + 中间层空数组 → 仍 1 行(空 cell)', async () => {
+    // items=2, children=[3, 0] → 第 2 个 ReportItem 的 TestRecord 是空数组
+    // 用户要求:中间层空数组 → 显示 1 行空(父级 sticky 仍展示)
+    const res = await render({
+      template: makeNestedTableTemplate('ReportItems[].TestRecord[]'),
+      data: makeNestedData(2, [3, 0]),
+      layout: { measurer },
+    })
+
+    const dataRows = res.html.match(/<tr class="is-data"/g) ?? []
+    expect(dataRows.length).toBe(4) // 3 + 1(空) = 4
+    // 最后一行是空(无 RecordNo / Operator),但父级 sticky 仍在
+    // i=1 → AnalysisItem = ['外观','香气'][1%3] = '香气'
+    const lastRow = (res.html.match(/<tr class="is-data"[\s\S]*?<\/tr>/g) ?? []).slice(-1)[0]!
+    expect(lastRow).toContain('香气') // 父级 sticky,ReportItem[1].AnalysisItem
+  })
+
+  it('dataSource 路径在 data 中不存在 → 告警 + 0 行', async () => {
+    const res = await render({
+      template: makeNestedTableTemplate('ReportItems[].TestRecord[]'),
+      data: { Header: { ReportNo: 'X' } }, // 没有 ReportItems 字段
+      layout: { measurer },
+    })
+
+    expect(res.warnings.some((w) => w.code === 'DATASOURCE_EMPTY')).toBe(true)
+    const dataRows = res.html.match(/<tr class="is-data"/g) ?? []
+    expect(dataRows.length).toBe(0)
+  })
+})

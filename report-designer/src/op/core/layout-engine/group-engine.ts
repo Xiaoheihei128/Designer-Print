@@ -22,6 +22,13 @@ export interface RowPlan {
   label?: string
   /** 聚合结果：字段名 → 数值（供 subtotal / summary 行按列填值） */
   aggregates?: Record<string, number>
+  /**
+   * ★ 2026-10-16 第十轮:父级链(嵌套数组行扩展)
+   *   与 table-engine 的 parentRowsList[i] 对应,供 buildRow 注入 ctx.__parentRows,
+   *   让 resolveBinding 在 row context 用 parent chain 走路径(父级 sticky / 本行 specific)。
+   *   单层 dataSource / 老模板:每项都是空数组 `[]`(rowDepth=1,无父级)。
+   */
+  __parentRows?: unknown[]
 }
 
 /* -------------------------------- 聚合 -------------------------------- */
@@ -148,6 +155,13 @@ export function isEmptyRow(row: Record<string, unknown>, fields: string[]): bool
 export interface PlanOptions {
   control: TableControl
   rows: Array<Record<string, unknown>>
+  /**
+   * ★ 2026-10-16 第十轮:与 rows 平行的「父级链」数组(可选)。
+   *   table-engine 解析嵌套数组 dataSource 时填,长度 === rows.length。
+   *   老模板 / 单层 dataSource / 内嵌数据 → 不传或传空数组。
+   *   planRows 把 parentRowsList[i] 透传到 plan.__parentRows,buildRow 注入 ctx.__parentRows。
+   */
+  parentRowsList?: unknown[][]
   ctx: EvalContext
 }
 
@@ -159,26 +173,36 @@ export interface PlanOptions {
  *
  * 分组保持**首次出现顺序**（不重排），符合 ERP 单据"按录入顺序打印"的预期。
  */
-export function planRows({ control, rows, ctx }: PlanOptions): RowPlan[] {
+export function planRows({ control, rows, parentRowsList, ctx }: PlanOptions): RowPlan[] {
   const plans: RowPlan[] = []
   const groupBy = control.groupBy?.trim()
+  // ★ 第十轮:与 rows 平行的父级链,缺省时每个 leaf 配空数组
+  const parents = parentRowsList ?? rows.map(() => [])
 
   if (!groupBy) {
-    rows.forEach((row, i) => plans.push({ kind: 'data', row, dataIndex: i }))
+    rows.forEach((row, i) =>
+      plans.push({ kind: 'data', row, dataIndex: i, __parentRows: parents[i] ?? [] }),
+    )
   } else {
-    const buckets = new Map<string, Array<{ row: Record<string, unknown>; index: number }>>()
+    const buckets = new Map<string, Array<{ row: Record<string, unknown>; index: number; __parentRows: unknown[] }>>()
     rows.forEach((row, i) => {
-      const raw = resolveBinding(groupBy, { ...ctx, row, rowIndex: i })
+      // 分组键也用 parent chain 走(父级 sticky 场景 groupBy='ReportItems[].AnalysisItem' 也能正确分组)
+      const raw = resolveBinding(groupBy, {
+        ...ctx,
+        row,
+        rowIndex: i,
+        __parentRows: parents[i] ?? [],
+      })
       const key = stringifyValue(raw)
       const list = buckets.get(key)
-      if (list) list.push({ row, index: i })
-      else buckets.set(key, [{ row, index: i }])
+      if (list) list.push({ row, index: i, __parentRows: parents[i] ?? [] })
+      else buckets.set(key, [{ row, index: i, __parentRows: parents[i] ?? [] }])
     })
 
     for (const [key, items] of buckets) {
       plans.push({ kind: 'group', label: key || '（未分组）' })
-      for (const { row, index } of items) {
-        plans.push({ kind: 'data', row, dataIndex: index })
+      for (const { row, index, __parentRows } of items) {
+        plans.push({ kind: 'data', row, dataIndex: index, __parentRows })
       }
       if (hasSummaryRow(control)) {
         plans.push({
