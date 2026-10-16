@@ -1515,16 +1515,19 @@ export async function layout(
       { ...baseCtx, page: lastPageNo, pages: totalPages },
       unit,
       measurer,
-      // shift = textBaseStartAbsTop - tableLastPage*bodyStep - userTableBottom
+      // shift = textBaseStartAbsTop - userTableBottom
       //   textBaseStartAbsTop 已是绝对坐标(末片底 或 下一页页眉下方)
-      //   减去「tableLastPage*bodyStep + userTableBottom」回到 page-relative
-      //     + tableTop 坐标系 → finalTop = control.top + shift
-      //                       = control.top - userTableBottom + (absoluteLastBottom 或下一页页眉下方)
-      //                       = 真实末片底/页眉下方 + (control.top - userTableBottom)
-      //                       = 与 text 控件的 delta 公式一致
-      textBaseStartAbsTop -
-        tableLastPage * bodyStepMm(metrics) -
-        userTableBottom,
+      //   userTableBottom = tableTop + tableHeight 是 canvas-绝对 mm
+      //   → finalTop = control.top + shift
+      //             = control.top - userTableBottom + textBaseStartAbsTop
+      //             = absoluteLastBottom + (control.top - userTableBottom)
+      //             = 真实末片底 + 用户设计 gap,与 text 控件的 delta 公式一致
+      //
+      // ★ 2026-10-16 第八轮修复:旧版多减一个 tableLastPage*bodyStep,在 ft_1 跨多页时
+      //   把 t.top 算成 page-relative + tableTop 混合坐标 → 与 cursorAbsBottom(绝对 mm)
+      //   比较时被压扁 → tAbsTop = max(cursor, t.top) 取 cursor → ft_2 紧贴 ft_1 真实末底,
+      //   完全丢失用户设计的相对距离(实测 drift=200mm)。
+      textBaseStartAbsTop - userTableBottom,
       rowCtx,
     )
     // ★ 2026-09-21 第七轮修复:只把非 deferred 的 placed 加到 belowStaticHandledIds。

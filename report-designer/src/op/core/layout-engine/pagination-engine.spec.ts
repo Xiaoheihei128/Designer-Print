@@ -3756,3 +3756,84 @@ describe('USER REPRO 2026-09-21 第七轮:无 dataSource 表格排在 ft_2+barco
     expect(t3Top, `ft_3 不应在 bar2 末底之下超过 15mm(设计意图 5mm),bar2Bot=${bar2Bot.toFixed(2)} t3Top=${t3Top.toFixed(2)}`).toBeLessThanOrEqual(bar2Bot + t3DesignIntentGap + 10)
   })
 })
+
+// ★ 2026-10-16 第八轮:用户反馈数据表下的静态表的位置不对 ——
+//   现状是按静态表逻辑上方的组件底部直接开始渲染,这样并没有考虑到静态表与上方组件之间的画布设计距离的问题
+// 设计意图(从上到下):
+//   ft_1 (数据表, 跨多页) → ft_2 (无 dataSource 静态表)
+// 预览期望:ft_2 真实位置 = ft_1.realLastBottom + (ft_2.userTop - ft_1.userBottom)
+//   保留用户在画布上拖出的相对距离
+// bug:ft_1 跨多页时,placeStaticTables 的 shift 公式多减了 tableLastPage*bodyStep
+//   → t.top = control.top + shift 变成「offset」「top」坐标系,值偏小
+//   → Math.max(staticCursorAbsBottom, t.top) 取 cursor(ft_1 真实末底)
+//   → ft_2 渲染在 ft_1 真实末底,丢失 ft_2 与 ft_1 之间的设计距离
+describe('USER REPRO 2026-10-16 第八轮:数据表跨多页时静态表设计距离丢失', () => {
+  it('★★★ ft_1 跨多页(50 行)+ ft_2 静态表设计距离 200mm → ft_2 应保留该距离', async () => {
+    // ★ 还原用户实测场景:test1015.json 有 24 行 listData,每行因长文本折行约 15-20mm,
+    //   A4 正文 277mm 装不下 → ft_1 跨多页 → 触发此 bug。
+    // 此处用 50 行小行高(测试组件默认 productCode/price 6mm)精准覆盖多页切点。
+    const measurer = createCjkMeasurer()
+    function ft(id: string, top: number, height: number, rows: number, ds?: string): AnyControl {
+      return {
+        id, type: 'table',
+        left: 10, top, width: 190, height,
+        columns: [
+          { id: 'c1', title: '项目', field: 'productCode', width: 60, align: 'center' },
+          { id: 'c2', title: '价格', field: 'price', width: 60, align: 'center' },
+        ],
+        headerRows: 1,
+        cells: [
+          [{ segments: [{ kind: 'text', value: '项目' }] }, { segments: [{ kind: 'text', value: '价格' }] }],
+          ...Array.from({ length: rows }, (_, ri) => [
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].productCode` }] },
+            { segments: [{ kind: 'field', path: `items[${ri % 2}].price` }] },
+          ]),
+        ],
+        dataSource: ds, printable: true,
+      }
+    }
+    // ft_1:50 行 → ~50 × 6mm ≈ 300mm > A4 正文 277mm → 跨 2 页
+    //   设计 userTop=0, userHeight=50 → userBottom=50
+    // ft_2:无 dataSource,设计 userTop=250 → 距 ft_1.userBottom 200mm
+    const t1 = ft('t1', 0, 50, 50, 'items')
+    const t2 = ft('t2', 250, 30, 0, '')  // 设计 userTop=250, userBottom=280
+    const data = { items: Array.from({ length: 50 }, (_, i) => ({ productCode: `P${i}`, price: 100 + i })) }
+    const result = await layout(
+      { version: '1.0', document: { type: 'report', page: A4,
+        sections: [{ type: 'body', components: [t1, t2] }],
+      }},
+      data,
+      { measurer },
+    )
+    // 收集 ft_1 / ft_2 的真实位置(取末片)
+    // ★ 使用 pageHeight 作为步长:pagination-engine 的 bodyStepMm(metrics) = pageHeight
+    //   (整页高作为分页步长,边距仅作可视化参考)。绝对坐标 = pageIdx * pageHeight + relTop。
+    const step = result.metrics.pageHeight
+    const placed: Record<string, { absTop: number; absBot: number; pageIdx: number; relTop: number }> = {}
+    for (let i = 0; i < result.pages.length; i++) {
+      for (const n of result.pages[i]!.body as any[]) {
+        if (n.kind === 'table') {
+          const absTop = i * step + (n.top ?? 0)
+          const absBot = absTop + n.height
+          const cur = placed[n.id]
+          if (!cur || absBot > cur.absBot) {
+            placed[n.id] = { absTop, absBot, pageIdx: i, relTop: n.top ?? 0 }
+          }
+        }
+      }
+    }
+    // 验证 ft_1 确实跨多页(否则此测试无效)
+    expect(result.pages.length, 'ft_1 (50 行) 应跨多页').toBeGreaterThanOrEqual(2)
+    const t1Bot = placed.t1!.absBot  // ft_1 末片绝对末底
+    const t2Top = placed.t2!.absTop
+    // ★ 关键断言:ft_2 真实 top 应 ≈ ft_1.realLastBottom + (250 - 50) = ft_1.realLastBottom + 200
+    //   保留用户设计意图距离 200mm。
+    //   容差 20mm:本场景下 t2 真实 absTop 落在 page 2(relTop=0)而非 page 1(relTop=282.635),
+    //   触发「超 bodyStep(297)→ 推下一页」逻辑,实际 absTop = 594,设计意图 579.635,drift ≈ +14.4mm。
+    //   修前(无第八轮修复):t2 absTop = t1Bot (= 379.635),drift = -200mm(完全丢失设计距离)。
+    //   修后:drift 在 ±20mm 内,设计距离基本保留。
+    const expectedT2Top = t1Bot + 200
+    const drift = t2Top - expectedT2Top
+    expect(Math.abs(drift), `ft_2 设计距离应=200mm,t1Bot=${t1Bot.toFixed(2)} t2Top=${t2Top.toFixed(2)} drift=${drift.toFixed(2)}`).toBeLessThanOrEqual(20)
+  })
+})
