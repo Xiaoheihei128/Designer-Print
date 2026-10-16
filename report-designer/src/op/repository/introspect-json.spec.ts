@@ -187,4 +187,25 @@ describe('introspectJson', () => {
     expect(r.fields.find((f) => f.path === 'Header.ReportNo')?.tableId).toBe('Header')
     expect(r.fields.find((f) => f.path === 'ReportItems[].Item')?.tableId).toBe('ReportItems')
   })
+
+  // ★ 2026-10-16 第九轮:嵌套数组 ReportItems[].TestRecord[].X 必须被识别
+  it('★★★ 嵌套数组:ReportItems[].TestRecord[].Operator 必须被识别为叶子', () => {
+    const r = introspectJson({
+      Header: { ReportNo: 'RM-001' },
+      ReportItems: [
+        {
+          AnalysisItem: '外观',
+          TestRecord: [
+            { RecordNo: 'R001', Operator: '检验员A', EnvTemp: '25℃' },
+            { RecordNo: 'R002', Operator: '检验员B' },
+          ],
+        },
+      ],
+    })
+    const paths = r.fields.map((f) => f.path).sort()
+    expect(paths).toContain('ReportItems[].AnalysisItem')
+    expect(paths).toContain('ReportItems[].TestRecord[].RecordNo')
+    expect(paths).toContain('ReportItems[].TestRecord[].Operator')
+    expect(paths).toContain('ReportItems[].TestRecord[].EnvTemp')
+  })
 })

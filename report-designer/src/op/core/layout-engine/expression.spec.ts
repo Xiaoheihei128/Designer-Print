@@ -180,3 +180,58 @@ describe('expression 逻辑函数（if / 非空 / 布尔）', () => {
     expect(r2.text).toBe('—')
   })
 })
+
+// ★ 2026-10-16 第九轮:用户反馈数据源 taowa.json 的 ReportItems[].TestRecord[].X
+//   嵌套数组路径在预览时拿不到值({{ReportItems[].TestRecord[].Operator}} 渲染为空)。
+// 根因候选:parsePath 把 `[]` 完全丢弃 → ReportItems[].TestRecord[].Operator 被解析为
+//   flat 段 ["ReportItems", "TestRecord", "Operator"] → evalNode 当成普通属性链
+//   data.ReportItems.TestRecord.Operator,ReportItems 是数组不是对象 → undefined
+describe('USER REPRO 2026-10-16 第九轮:嵌套数组路径 ReportItems[].TestRecord[].X 拿不到值', () => {
+  const ctx = {
+    data: {
+      ReportItems: [
+        {
+          AnalysisItem: '外观',
+          TestRecord: [
+            { RecordNo: 'R001', Operator: '检验员A', EnvTemp: '25℃' },
+            { RecordNo: 'R002', Operator: '检验员B', EnvTemp: '26℃' },
+          ],
+        },
+        {
+          AnalysisItem: '粘度',
+          TestRecord: [
+            { RecordNo: 'R003', Operator: '检验员C', EnvTemp: '25℃' },
+          ],
+        },
+      ],
+    },
+  }
+
+  it('★★★ 渲染层:ReportItems[].TestRecord[].Operator 应返回所有 Operator(扁平数组)', () => {
+    // 不在 row 上下文(根 context),走 evaluate 全路径
+    const r = evaluate('ReportItems[].TestRecord[].Operator', ctx)
+    // 期望:['检验员A', '检验员B', '检验员C'](顺序与数据一致)
+    expect(Array.isArray(r), '应返回数组').toBe(true)
+    expect(r).toEqual(['检验员A', '检验员B', '检验员C'])
+  })
+
+  it('渲染层:ReportItems[].TestRecord[].RecordNo 也应扁平展开', () => {
+    const r = evaluate('ReportItems[].TestRecord[].RecordNo', ctx)
+    expect(r).toEqual(['R001', 'R002', 'R003'])
+  })
+
+  it('row 上下文:ReportItems[].TestRecord[].Operator 应保留数组语义', () => {
+    // 在 row 上下文里(假装 row 是单个 ReportItems 项),仍应正确解析 TestRecord[].Operator
+    const row = ctx.data.ReportItems[0]
+    const r = resolveBinding('ReportItems[].TestRecord[].Operator', {
+      data: ctx.data,
+      row,
+    })
+    expect(Array.isArray(r) ? r : [r]).toEqual(['检验员A', '检验员B'])
+  })
+
+  it('单层数组路径 ReportItems[].AnalysisItem 仍要工作(零回归)', () => {
+    const r = evaluate('ReportItems[].AnalysisItem', ctx)
+    expect(r).toEqual(['外观', '粘度'])
+  })
+})

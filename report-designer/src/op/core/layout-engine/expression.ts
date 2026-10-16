@@ -263,8 +263,15 @@ class Parser {
         continue
       }
       if (this.eat('[')) {
-        // `items[]` —— 协议里表示"该数组本身"，跳过不产生下标段
-        if (this.eat(']')) continue
+        // `items[]` —— 协议里表示"该数组每一项展开",作为下标段保留,
+        // evalNode 遇到此段时对当前数组 flatMap 应用后续路径。
+        // 修前(2026-10-16 第九轮):完全 skip,导致 ReportItems[].TestRecord[].X
+        //   被解析为 flat 段 ["ReportItems", "TestRecord", "X"] → 当成普通属性链
+        //   data.ReportItems.TestRecord.X,但 ReportItems 是数组没 .TestRecord → undefined。
+        if (this.eat(']')) {
+          segs.push('[]')
+          continue
+        }
         const idx = this.parseTernary()
         this.expect(']')
         segs.push(idx)
@@ -327,6 +334,82 @@ function readProp(obj: unknown, key: string): unknown {
   return (obj as Record<string, unknown>)[key]
 }
 
+/**
+ * 路径求值,支持 `[]` 数组展开段。
+ *
+ * segs 形如 ["ReportItems", "[]", "TestRecord", "[]", "Operator"]。
+ * - 遇到 "[]" 时,要求 cur 已是数组,否则 return undefined(优雅失败,不要 throw)。
+ * - "[]" 之后剩余段对数组每项分别求值,最后合并成一维数组(空段折叠成单元素)。
+ * - 多层 "[]" 递归:ReportItems[].TestRecord[].X → 对每个 ReportItems 取 TestRecord 数组,
+ *   flatten 后对每条 TestRecord 取 X。
+ *
+ * @param head  路径首段(标识符,从 data/row/scope 解析根)
+ * @param rest  路径剩余段
+ * @param ctx   表达式上下文(data/row/page 等)
+ * @param scope 可选作用域(sum/avg 自定义聚合用)
+ */
+function evalPathWithEach(
+  head: string,
+  rest: Array<string | Node>,
+  ctx: EvalContext,
+  scope?: Record<string, unknown>,
+): unknown {
+  let cur: unknown = resolveRoot(head, ctx, scope)
+  // 剩余段中可能含多个 "[]",分阶段处理:找到第一个 "[]",对当前 cur 数组 flatMap 应用
+  // 它之后到下一个 "[]" 或末尾的段,然后若还有 "[]" 就递归。
+  let i = 0
+  while (i < rest.length) {
+    if (cur === null || cur === undefined) return undefined
+    const seg = rest[i]
+    if (seg === '[]') {
+      if (!Array.isArray(cur)) return undefined
+      // 计算 "[]" 之后到下一个 "[]" 或末尾的子段
+      const subSegs: Array<string | Node> = []
+      let j = i + 1
+      while (j < rest.length && rest[j] !== '[]') {
+        subSegs.push(rest[j] as string | Node)
+        j++
+      }
+      if (subSegs.length === 0) {
+        // "[]" 后没东西了(尾巴是 "[]") → 返回数组本身
+        return cur
+      }
+      // 对每个 item 应用 subSegs 路径。
+      // 关键(2026-10-16 第九轮嵌套数组):如果 v 是数组(上一个 `[]` 把 .b 这种数组字段收上来了),
+      //   展开成多个元素(flatten 一层),否则作为单元素 push。
+      // 例:ReportItems[].TestRecord[].Operator
+      //   第一次 "[]" 对 ReportItems 每项取 .TestRecord(TestRecord 本身是数组)
+      //   → flatten 一层把所有 record 展平 → cur = [rec1, rec2, rec3, ...]
+      //   第二次 "[]" 对每个 record 取 .Operator → 正确
+      // 修前:v 是数组时也按单元素 push → cur = [[rec1, rec2], [rec3]]
+      //   → 第二次 "[]" 对 TestRecord 数组取 .Operator → undefined 全失
+      const next: unknown[] = []
+      for (const item of cur) {
+        let v: unknown = item
+        for (const s of subSegs) {
+          if (v === null || v === undefined) { v = undefined; break }
+          const key = typeof s === 'string' ? s : String(evalNode(s, ctx, scope))
+          v = readProp(v, key)
+        }
+        if (v === undefined) continue
+        if (Array.isArray(v)) {
+          for (const sub of v) next.push(sub)
+        } else {
+          next.push(v)
+        }
+      }
+      cur = next
+      i = j
+      continue
+    }
+    // 普通段
+    const key = typeof seg === 'string' ? seg : String(evalNode(seg, ctx, scope))
+    cur = readProp(cur, key)
+    i++
+  }
+  return cur
+}
+
 function evalNode(node: Node, ctx: EvalContext, scope?: Record<string, unknown>): unknown {
   switch (node.t) {
     case 'lit':
@@ -334,13 +417,14 @@ function evalNode(node: Node, ctx: EvalContext, scope?: Record<string, unknown>)
 
     case 'path': {
       const [head, ...rest] = node.segs as [string, ...Array<string | Node>]
-      let cur: unknown = resolveRoot(head, ctx, scope)
-      for (const seg of rest) {
-        if (cur === null || cur === undefined) return undefined
-        const key = typeof seg === 'string' ? seg : String(evalNode(seg, ctx, scope))
-        cur = readProp(cur, key)
-      }
-      return cur
+      // ★ 2026-10-16 第九轮修复:处理 '[]' 段(数组展开标记)。
+      //   路径 ReportItems[].TestRecord[].X 解析为
+      //   ["ReportItems", "[]", "TestRecord", "[]", "X"]。
+      //   遇到 '[]' 时,对当前数组 flatMap 应用后续路径段,
+      //   缺省后续段则返回数组本身(单层 items[].amount 也对)。
+      //   修前:'[]' 在 parsePath 被完全 skip → 平段当普通属性链,
+      //   数组没 .X 属性 → undefined。修后:对数组每项取 .X → 扁平数组。
+      return evalPathWithEach(head, rest, ctx, scope)
     }
 
     case 'call': {
@@ -830,6 +914,16 @@ export function stringifyValue(v: unknown): string {
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(v)
   if (typeof v === 'boolean') return v ? '是' : '否'
   if (v instanceof Date) return formatDate(v)
+  // ★ 2026-10-16 第九轮:数组 join 逗号(修前用 JSON.stringify → '[]'/'[a,b]' 不友好)
+  if (Array.isArray(v)) {
+    // 嵌套数组递归:flatten 一层避免 [a,[b,c]] 这种结构
+    const parts: string[] = []
+    for (const item of v) {
+      if (item === null || item === undefined) continue
+      parts.push(stringifyValue(item))
+    }
+    return parts.join(',')
+  }
   if (typeof v === 'object') return JSON.stringify(v)
   return String(v)
 }
