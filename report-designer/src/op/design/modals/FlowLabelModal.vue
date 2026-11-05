@@ -69,6 +69,12 @@ async function onFileChange(e: Event): Promise<void> {
   parseError.value = ''
   try {
     const data = await parseDataFile(file)
+    // 标签流是「一行 = 一张标签」。{Header:{...}} 这种单实体单据没有明细行,
+    //   放行的话 refreshMapping 建不出任何映射 → buildRowData 返回 {} → 打 N 张空白标签,
+    //   全程不报错。明确拒绝,并指向正确入口。
+    if (data.detailKey === null || data.rows.length === 0) {
+      throw new Error('本文件无明细行，无法批量打印标签（单张单据请用工具栏「导入数据」）')
+    }
     parsed.value = data
     deletedRows.value = new Set()
     // 数据变了 → 重新自动映射（保留已有映射中仍存在的列）
@@ -494,6 +500,9 @@ const canStart = computed(
   () =>
     isConnected.value &&
     rows.value.length > 0 &&
+    // columns 为空 → buildRowData 返回 {} → 每张标签都是空白,但界面全程无异常。
+    // 必须在这里挡住,否则用户点了开始才发现打出来是白纸。
+    (parsed.value?.columns.length ?? 0) > 0 &&
     placeholders.value.length > 0 &&
     !!selectedPrinter.value &&
     !running.value,

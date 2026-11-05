@@ -8,12 +8,12 @@
  *
  * 真实文件 raw-material.json 在 src/services/mockData/,结构 = 检验报告 canonical:
  *   Header(主表) + ReportItems[](明细) + Footer(汇总)
+ *
+ * 【2026-10-21】新增 detailKey / columnBinding 覆盖 —— 前缀写死 'ReportItems[].'
+ *   导致明细数组真叫 dataSource / listData 的文件列改名全部静默失效。
  */
 import { describe, expect, it } from 'vitest'
-import { normalizeJsonRecords } from './data-import'
-
-// 由于 normalizeJsonRecords 未导出,这里用 parseDataFile 间接验证
-// (改 export 后再细化)。先用最小复现:File 构造 + parseDataFile 走完整 JSON 路径。
+// normalizeJsonRecords 未导出,所以全部用 parseDataFile 走完整 JSON 路径间接验证。
 import { parseDataFile } from './data-import'
 
 function makeFile(name: string, content: string): File {
@@ -131,16 +131,93 @@ describe('parseDataFile —— JSON 业务信封', () => {
     expect(res.columns.map((c) => c.key)).toEqual(['k'])
   })
 
-  it('空对象 {} → 抛 "文件中没有可解析的数据行"', async () => {
+  it('空对象 {} → 抛「文件内容为空」', async () => {
     const f = makeFile('a.json', '{}')
-    await expect(parseDataFile(f)).rejects.toThrow(/没有可解析的数据行/)
+    await expect(parseDataFile(f)).rejects.toThrow(/文件内容为空/)
   })
 
-  it('只有 Header 没有明细 → 抛错(无任何 object 数组)', async () => {
+  it('只有标量没有对象 → 抛「没有任何对象型字段」(2026-10-21 新消息)', async () => {
+    const f = makeFile('a.json', JSON.stringify({ version: 1, tags: ['a', 'b'] }))
+    await expect(parseDataFile(f)).rejects.toThrow(/没有任何对象型字段/)
+  })
+
+  // ★ 2026-10-21 行为反转:单实体单据(秤具标识卡)是合法形态,以前这里抛
+  //   「没有可解析的数据行」把整份文件挡在门外 —— 那份 JSON 有 29 个字段。
+  it('只有 Header 没有明细 → 不抛错,按表头字段导入(行为反转回归)', async () => {
     const f = makeFile(
       'a.json',
       JSON.stringify({ Header: { id: 1 }, Footer: { sum: 0 } }),
     )
-    await expect(parseDataFile(f)).rejects.toThrow(/没有可解析的数据行/)
+    const res = await parseDataFile(f)
+    expect(res.rows).toEqual([])
+    expect(res.detailKey).toBeNull()
+    expect(res.columnBinding).toEqual({ tableId: 'Header', pathPrefix: 'Header.' })
+    // 列 key 是**相对 Header 的叶子路径**,拼上 pathPrefix 才是字段路径
+    expect(res.columns.map((c) => c.key)).toEqual(['id'])
+    // 信封原样保留(不造 ReportItems),Header/Footer 都进字段内省
+    expect(res.envelope).toEqual({ Header: { id: 1 }, Footer: { sum: 0 } })
+  })
+})
+
+describe('parseDataFile —— detailKey / columnBinding(2026-10-21)', () => {
+  it('明细数组叫 dataSource → 前缀跟着它走,不是写死的 ReportItems[].', async () => {
+    const f = makeFile(
+      'd.json',
+      JSON.stringify({
+        Header: { code: 'J-W05021' },
+        dataSource: [{ a: 1 }, { a: 2, b: 3 }],
+      }),
+    )
+    const res = await parseDataFile(f)
+    expect(res.detailKey).toBe('dataSource')
+    expect(res.columnBinding).toEqual({
+      tableId: 'dataSource',
+      pathPrefix: 'dataSource[].',
+    })
+    expect(res.columns.map((c) => c.key).sort()).toEqual(['a', 'b'])
+  })
+
+  it('明细数组叫 listData → 同上', async () => {
+    const f = makeFile('l.json', JSON.stringify({ listData: [{ x: 1 }] }))
+    const res = await parseDataFile(f)
+    expect(res.detailKey).toBe('listData')
+    expect(res.columnBinding.pathPrefix).toBe('listData[].')
+  })
+
+  it('顶层数组 / CSV / Excel → 兜底成 ReportItems[].', async () => {
+    const f = makeFile('t.json', JSON.stringify([{ a: 1 }]))
+    const res = await parseDataFile(f)
+    expect(res.detailKey).toBe('ReportItems')
+    expect(res.columnBinding.pathPrefix).toBe('ReportItems[].')
+  })
+
+  it('表头嵌套对象 / 嵌套对象数组 → 列 key 带相对路径,与 introspect-json 对齐', async () => {
+    const f = makeFile(
+      'n.json',
+      JSON.stringify({
+        Header: {
+          code: 'J-W05021',
+          nested: { deep: 2 },
+          list: [{ c: 3 }],
+          scalars: ['x', 'y'],
+        },
+      }),
+    )
+    const res = await parseDataFile(f)
+    expect(res.detailKey).toBeNull()
+    expect(res.columns.map((c) => c.key)).toEqual([
+      'code',
+      'nested.deep',
+      'list[].c',
+      'scalars',
+    ])
+    // 拼上前缀后必须与 introspect-json 产出的 FieldDef.path 逐字相同
+    const paths = res.columns.map((c) => res.columnBinding.pathPrefix + c.key)
+    expect(paths).toEqual([
+      'Header.code',
+      'Header.nested.deep',
+      'Header.list[].c',
+      'Header.scalars',
+    ])
   })
 })

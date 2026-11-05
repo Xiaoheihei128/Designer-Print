@@ -17,10 +17,14 @@ import { useRoute } from 'vue-router'
 const route = useRoute()
 
 // OpenPrint 设计器自带全屏工具栏, 隐藏全局导航
-const showNav = computed(() => route.path !== '/op-designer')
+// /print 路由(MES 嵌入打印预览)同样需要全屏, 隐藏导航
+const showNav = computed(() =>
+  route.path !== '/op-designer'
+  && route.meta?.hideNav !== true,
+)
 </script>
 
-<style>
+<style scoped>
 html, body, #app {
   margin: 0;
   padding: 0;

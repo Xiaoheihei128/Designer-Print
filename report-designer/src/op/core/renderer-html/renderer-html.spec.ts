@@ -211,12 +211,9 @@ describe('renderer-html —— HTML 输出', () => {
       const css = renderStyle(layoutResult, { screen: false })
 
       // 关键：CSS 里必须出现"blank 行最后 td 的 border-right 兜底规则"
-      // ★ A3:inset-shadow 方案后,断言改为匹配 box-shadow 右侧线
-      expect(css).toMatch(/\.op-table\.b-all\s+tr\.is-blank\s+td:last-child[^}]*box-shadow[^}]*inset\s+-0\.2mm\s+0/)
-      // 兜底：base 规则 .b-all td 必须画右线(-0.2mm inset),让末列所有 td 都有右边界
-      //   (A3 后不再需要单独的 .b-all td:last-child —— tr:last-child td 已覆盖末行;
-      //    但「所有 td 都画右线」这个 base 兜底语义仍要保留,所以断言改为 .b-all td)
-      expect(css).toMatch(/\.op-table\.b-all\s+td\s*\{[^}]*box-shadow[^}]*inset\s+-0\.2mm\s+0/)
+      expect(css).toMatch(/\.op-table\.b-all\s+tr\.is-blank\s+td:last-child[^}]*border-right/)
+      // 兜底：即使其他规则被清掉,base 的 :last-child 规则也得在
+      expect(css).toMatch(/\.op-table\.b-all\s+td:last-child[^}]*border-right/)
       // 不应再把 padding:0 写进 blank td（避免塌陷）
       expect(css).not.toMatch(/tr\.is-blank\s+td\s*\{[^}]*padding:\s*0/)
       // HTML 部分: 5 个 td 都有 br（确保行高）
@@ -370,6 +367,56 @@ describe('renderer-html —— HTML 输出', () => {
       expect(allRows[2]).toContain('data3_col4')
       // 锚点行：rowspan=3 写在 col 0
       expect(allRows[0]).toContain('rowspan="3"')
+    })
+  })
+
+  // ★ 2026-10-28 行高压缩：tr height < NATURAL_H 时输出 compact CSS 变量
+  describe('行高压缩 —— tr 输出 compact CSS 变量', () => {
+    const NATURAL_H = (9 * (25.4 / 72)) * 1.35 + 2 * 1.2 + 2 * 0.2
+
+    function compactTableHtml(rowH: number): string {
+      const cell = (text: string): RenderCell => ({ text, align: 'left' })
+      const table: PlacedTable = {
+        kind: 'table',
+        id: 't',
+        left: 0,
+        top: 0,
+        width: 40,
+        height: 40,
+        control: { id: 't', type: 'table' } as TableControl,
+        columns: [{ title: '名称', width: 20 }, { title: '数量', width: 20 }],
+        columnWidths: [20, 20],
+        headerRows: [{ kind: 'header', height: NATURAL_H, cells: [cell('名称'), cell('数量')] }],
+        rows: [{ kind: 'data', height: rowH, dataIndex: 0, cells: [cell('A'), cell('1')] }],
+        footerRows: [],
+        isLastSlice: false,
+      }
+      const page: LayoutPage = {
+        index: 0,
+        pageNo: 1,
+        header: [],
+        body: [table],
+        footer: [],
+      }
+      return renderPage(page)
+    }
+
+    it('行高 < NATURAL_H：tr 带 --op-cell-* 变量（字号/行高/内边距缩放）', () => {
+      const html = compactTableHtml(4)
+      const tr = html.match(/<tr class="is-data"[^>]*style="[^"]*"/)![0]!
+      expect(tr).toContain('height:4mm')
+      expect(tr).toContain('--op-cell-font:')
+      expect(tr).toContain('--op-cell-lh:')
+      expect(tr).toContain('--op-cell-pad-y:')
+      expect(tr).toContain('--op-cell-pad-x:')
+    })
+
+    it('行高 ≥ NATURAL_H：tr 只输出高度，不带变量（向后兼容）', () => {
+      const html = compactTableHtml(8)
+      const tr = html.match(/<tr class="is-data"[^>]*style="[^"]*"/)![0]!
+      expect(tr).toContain('height:8mm')
+      expect(tr).not.toContain('--op-cell-font')
+      expect(tr).not.toContain('--op-cell-pad-y')
     })
   })
 

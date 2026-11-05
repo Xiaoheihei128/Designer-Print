@@ -78,9 +78,26 @@ export interface Document<C = unknown> {
   sections: Section<C>[]
 }
 
+/**
+ * 模板匹配规则 —— 打印时按业务数据自动选模板的依据
+ *
+ * - field:    业务数据中的字段路径（如 `Header.ReportNo` / `ReportItems[].Item`）
+ * - operator: 9 种标准操作符（与 `services/templateMatcher.ts` 对齐）
+ * - value:    比较值（字符串/数字，由 operator 决定语义）
+ * - priority: 0-100，匹配引擎打分权重（高=优先）
+ */
+export interface MatchRule {
+  field: string
+  operator: string
+  value: string
+  priority: number
+}
+
 export interface TemplateData<C = unknown> {
   version: string
   document: Document<C>
+  /** 匹配规则（与 TemplateRecord.matchRules 双写，便于序列化与跨仓库传输）。可选，默认空数组。 */
+  matchRules?: MatchRule[]
 }
 
 /** 画布网格配置（运行时视图状态，辅助设计，不持久化） */

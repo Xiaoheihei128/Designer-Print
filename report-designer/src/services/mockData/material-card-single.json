@@ -1,0 +1,33 @@
+
+   {
+        "statusName": "启用",
+        "createTime": null,
+        "updateTime": "2025-09-01 11:00:02",
+        "modifier": "ZJD04",
+        "createdBy": null,
+        "creatorName": null,
+        "modifierName": "张晋.lv999",
+        "deleted": null,
+        "deletedRemark": null,
+        "id": "202508130001",
+        "code": "J-W05021",
+        "name": "电子台秤",
+        "scaleType": "台秤",
+        "scaleUnit": "kg",
+        "status": 0,
+        "scaleModel": "XK3150-EX",
+        "manufacturer": "朗科精工",
+        "calibrationPeriod": 365.0000,
+        "weightCalibrationPeriod": 24.0000,
+        "precisionError": 0.0100,
+        "storageLocation": "合成区二楼",
+        "minValue": 2.0000,
+        "maxValue": 300.0000,
+        "decimalPlace": 2,
+        "workShopLine": "A1",
+        "workShopLineName": "A1线",
+        "opcService": "128OPC",
+        "opcNode": "WP3.WE-2023-003.W3",
+        "remarks": ""
+   }
+   

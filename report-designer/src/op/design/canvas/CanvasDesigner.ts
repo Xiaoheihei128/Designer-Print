@@ -807,6 +807,12 @@ export class CanvasDesigner {
       if (obj instanceof PrintText) {
         // 文本框：直接改宽度重排文字，不缩放字形
         obj.set({ width: control.width * MM_TO_PX, scaleX: 1, scaleY: 1 })
+      } else if (obj instanceof PrintTable) {
+        // 表格：applyControlProps 内部已经 set({width: mm(...), height: mm(...), scaleX: 1, scaleY: 1})
+        //   + regenerate() 用新 width/height 重画 canvas,这里不要再用 setElement 之后的 obj.width/height
+        //   (那是 canvas 像素 = 2x 物理 px)去算 scale,会算出 0.5 这种错值,导致 fabric 框与
+        //   control.height 不同步(用户反馈"框 y=12 实际 > 12")。
+        //   applyControlProps 已经处理了尺寸,这里只动 left/top/angle,不动 scale 与 width/height。
       } else if (obj.width && obj.height) {
         // 其余控件：按目标尺寸等比缩放（Group/Line/位图均适用）
         obj.set({

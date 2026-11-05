@@ -62,7 +62,7 @@ const categories: Category[] = [
       {
         type: 'appendix-imagewall',
         label: '附录图片墙',
-        icon: 'i-carbon-grid-cluster',
+        icon: 'i-carbon-catalog',
         factoryInit: {
           mode: 'appendix',
           photoField: 'Photo',

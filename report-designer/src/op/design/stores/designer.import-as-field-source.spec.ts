@@ -198,6 +198,110 @@ describe('importAsFieldSource —— clientDb 模式', () => {
     ).toThrow(/没有可导入的数据行/)
   })
 
+  // ── 以下 4 条是 2026-10-21 两步修复的回归锁 ──────────────────────────────
+
+  it('单实体单据(无明细行)不再抛错:records=[] + envelope 有对象 → 字段树出 Header.*', () => {
+    const store = useDesignerStore()
+    const catalog = useFieldCatalogStore()
+    const envelope = {
+      Header: { code: 'J-W05021', precisionError: 0.01, scaleUnit: 'g' },
+    }
+
+    // 旧行为:这里 throw「没有可导入的数据行」,整份文件根本进不来
+    const ret = store.importAsFieldSource({
+      columns: [
+        { key: 'code', title: 'code' },
+        { key: 'precisionError', title: 'precisionError' },
+        { key: 'scaleUnit', title: 'scaleUnit' },
+      ],
+      records: [],
+      envelope,
+      sourceName: 'material-card-single.json',
+      columnBinding: { tableId: 'Header', pathPrefix: 'Header.' },
+    })
+
+    expect(ret.recordCount).toBe(0)
+    expect(ret.fieldCount).toBe(3)
+    expect(catalog.activeFields.map((f) => f.path)).toEqual([
+      'Header.code',
+      'Header.precisionError',
+      'Header.scaleUnit',
+    ])
+  })
+
+  it('表头字段改名 → label 落到 Header.*(前缀不写死 ReportItems)', () => {
+    const store = useDesignerStore()
+    const catalog = useFieldCatalogStore()
+
+    store.importAsFieldSource({
+      columns: [
+        { key: 'code', title: '称量设备标识' },
+        { key: 'precisionError', title: '称量误差' },
+      ],
+      records: [],
+      envelope: { Header: { code: 'J-W05021', precisionError: 0.01 } },
+      sourceName: 'card.json',
+      columnBinding: { tableId: 'Header', pathPrefix: 'Header.' },
+    })
+
+    // 写死 'ReportItems[].' 时这两个 label 都会静默回落成 key —— 这就是回归点
+    const code = catalog.activeFields.find((f) => f.path === 'Header.code')!
+    expect(code.label).toBe('称量设备标识')
+    const err = catalog.activeFields.find((f) => f.path === 'Header.precisionError')!
+    expect(err.label).toBe('称量误差')
+  })
+
+  it('columnBinding 前缀跟着明细数组的真实键名走(Details → Details[].a)', () => {
+    const store = useDesignerStore()
+    const catalog = useFieldCatalogStore()
+
+    store.importAsFieldSource({
+      columns: [{ key: 'a', title: '改名后的 A' }],
+      records: [{ a: 1 }],
+      envelope: { Details: [{ a: 1 }] },
+      sourceName: 'd.json',
+      columnBinding: { tableId: 'Details', pathPrefix: 'Details[].' },
+    })
+
+    const f = catalog.activeFields.find((f) => f.path === 'Details[].a')!
+    expect(f).toBeDefined()
+    expect(f.label).toBe('改名后的 A')
+    expect(f.tableId).toBe('Details')
+  })
+
+  it('P0 回归:连续两次导入,第二次的改名不能被上一个数据源的字段吞掉', async () => {
+    const store = useDesignerStore()
+    const catalog = useFieldCatalogStore()
+
+    store.importAsFieldSource({
+      columns: [{ key: 'a', title: '第一次改名' }],
+      records: [{ a: 1 }],
+      envelope: { ReportItems: [{ a: 1 }] },
+      sourceName: 'first.json',
+    })
+    expect(
+      catalog.activeFields.find((f) => f.path === 'ReportItems[].a')!.label,
+    ).toBe('第一次改名')
+
+    // sourceId = `imported-${Date.now()}`,同一毫秒内两次导入会撞成同一个 id,
+    // 那时第二次又会退化成「读到上一次的字段」。等 5ms 让 id 真正错开
+    // (与上面「多次导入互不干扰」用同一手法)。
+    await new Promise((resolve) => setTimeout(resolve, 5))
+
+    // injectFromJson 原来读 activeFields.value,而 activeSourceId 此刻才切到新 id
+    // → existing 恒为「上一个数据源的字段」→ 本次 existingFields 被整批吞掉
+    const ret2 = store.importAsFieldSource({
+      columns: [{ key: 'b', title: '第二次改名' }],
+      records: [{ b: 2 }],
+      envelope: { ReportItems: [{ b: 2 }] },
+      sourceName: 'second.json',
+    })
+
+    expect(catalog.activeSourceId).toBe(ret2.sourceId)
+    expect(catalog.activeFields.map((f) => f.path)).toEqual(['ReportItems[].b'])
+    expect(catalog.activeFields[0].label).toBe('第二次改名')
+  })
+
   it('records 含中文 key 也能正常内省', () => {
     const store = useDesignerStore()
     const catalog = useFieldCatalogStore()

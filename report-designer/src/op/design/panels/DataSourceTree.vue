@@ -7,18 +7,39 @@
  *   - ERP 接口（代码层配置，优先级最高；未配置则禁用）
  *   - 数据库（本地客户端 /api/data/*；需手动开启，不默认请求）
  * 选中「数据库」时展开四步探索器（库→表→列→行）；字段树在下方统一拖拽绑定。
+ *
+ * ★ 数据源下拉里集成"最近导入"分组（importHistory store）：
+ *   - 用户每导入一份数据 → dropdown 出现一条新项
+ *   - 切到别的 source 不丢历史
+ *   - 刷新页面后历史仍在（localStorage LRU 20）
+ *   - 重命名/删除走 NSelect 下的 hover toolbar（避免自定义 render-option
+ *     拦截 click 导致"点了不切换"）
  */
 import { computed, onMounted, ref } from 'vue'
-import { NButton, NInput, NRadioButton, NRadioGroup, NScrollbar, NSelect, NSpin, NTooltip } from 'naive-ui'
+import {
+  NButton,
+  NInput,
+  NPopconfirm,
+  NRadioButton,
+  NRadioGroup,
+  NScrollbar,
+  NSelect,
+  NSpin,
+  NTooltip,
+  useMessage,
+} from 'naive-ui'
 import { useFieldCatalogStore } from '@op/design/stores/fieldCatalog'
 import { useClientDbStore } from '@op/design/stores/clientDb'
 import { useDesignerStore } from '@op/design/stores/designer'
+import { useImportHistoryStore } from '@op/design/stores/importHistory'
 import DatabaseExplorer from './DatabaseExplorer.vue'
 import type { DataSourceKind } from '@op/config/data-source'
 
 const catalog = useFieldCatalogStore()
 const clientDb = useClientDbStore()
 const designerStore = useDesignerStore()
+const history = useImportHistoryStore()
+const message = useMessage()
 const keyword = ref('')
 
 /**
@@ -32,9 +53,104 @@ function onFieldClick(fieldPath: string): void {
   }
 }
 
-const sourceOptions = computed(() =>
-  catalog.sources.map((s) => ({ label: s.name, value: s.id })),
-)
+/* ----------------- 数据源 + 最近导入 合并下拉项 ----------------- */
+
+/** 相对时间显示（"刚刚"/"3 分钟前"/"2 小时前"/"X 天前"） */
+function formatRelativeTime(ts: number): string {
+  const diff = Date.now() - ts
+  if (diff < 60_000) return '刚刚'
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`
+  const d = Math.floor(diff / 86_400_000)
+  if (d < 30) return `${d} 天前`
+  return new Date(ts).toLocaleDateString('zh-CN')
+}
+
+/**
+ * 下拉分组：[数据源, 最近导入]
+ *
+ * 不再用 render-option 自定义 — naive-ui 的自定义 render-option 偶尔会
+ * 拦截 click 导致"点了 option 不切换"，且 dropdown 字号也跟着塌。
+ * 这里只用 NSelect 原生分组渲染,字号、行高全用组件默认。
+ */
+const sourceOptions = computed(() => {
+  const regular = catalog.sources.map((s) => ({
+    label: s.name,
+    value: s.id,
+  }))
+  const imported = history.items.map((it) => ({
+    label: it.sourceName,
+    value: it.sourceId,
+  }))
+  const groups: Array<{ type: 'group'; label: string; key: string; children: typeof regular }> = []
+  if (regular.length) groups.push({ type: 'group', label: '数据源', key: 'g-regular', children: regular })
+  if (imported.length)
+    groups.push({ type: 'group', label: `最近导入 (${imported.length}/20)`, key: 'g-imported', children: imported })
+  return groups
+})
+
+/* ----------------- 重命名 / 删除 交互（独立 hover toolbar） ----------------- */
+
+/** 当前选中的 source 是否在最近导入里（决定 toolbar 显隐） */
+const activeIsImported = computed(() => {
+  const id = catalog.activeSourceId
+  if (!id) return false
+  return history.items.some((x) => x.sourceId === id)
+})
+
+/** 当前选中的 imported 元数据（toolbar 显示"X · 刚刚"用） */
+const activeImportedItem = computed(() => {
+  const id = catalog.activeSourceId
+  return id ? history.getById(id) : undefined
+})
+
+/** 重命名编辑态(空字符串 = 非编辑态) */
+const isRenaming = ref(false)
+const editingName = ref('')
+
+function startRename(): void {
+  const item = activeImportedItem.value
+  if (!item) return
+  editingName.value = item.sourceName
+  isRenaming.value = true
+  // 下一帧 focus + select
+  setTimeout(() => {
+    const el = document.querySelector<HTMLInputElement>('[data-rename-input]')
+    el?.focus()
+    el?.select()
+  }, 30)
+}
+
+function commitRename(): void {
+  const item = activeImportedItem.value
+  if (!item) return
+  const next = editingName.value.trim()
+  if (next && next !== item.sourceName) {
+    history.rename(item.sourceId, next)
+    // activeSource 的 meta.name 也要同步(activeSource 是 _injectedMeta 计算的快照)
+    catalog.injectFromJson(item.envelope, { sourceId: item.sourceId, sourceName: next })
+  }
+  isRenaming.value = false
+  editingName.value = ''
+}
+
+function cancelRename(): void {
+  isRenaming.value = false
+  editingName.value = ''
+}
+
+function onDeleteImported(): void {
+  const item = activeImportedItem.value
+  if (!item) return
+  // 若删的是当前激活的 source,先切走第一个 regular
+  if (catalog.activeSourceId === item.sourceId) {
+    const firstRegular = catalog.sources[0]?.id
+    if (firstRegular) catalog.selectSource(firstRegular)
+  }
+  history.remove(item.sourceId)
+  catalog.clearInjection(item.sourceId)
+  message.success(`已删除「${item.sourceName}」`)
+}
 
 async function onSelectProvider(v: string | number): Promise<void> {
   const next = v as DataSourceKind
@@ -53,13 +169,13 @@ const filteredGroups = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
   if (!kw) return catalog.fieldTree
   return catalog.fieldTree
-    .map((t) => ({
-      table: t.table,
-      fields: t.fields.filter(
+    .map((g) => ({
+      table: g.table,
+      fields: g.fields.filter(
         (f) => f.label.toLowerCase().includes(kw) || f.path.toLowerCase().includes(kw),
       ),
     }))
-    .filter((t) => t.fields.length > 0)
+    .filter((g) => g.fields.length > 0)
 })
 
 /**
@@ -151,15 +267,70 @@ const typeLabel = (type: string): string => {
         <!-- 数据库：四步探索器 -->
         <DatabaseExplorer v-if="catalog.kind === 'database'" />
 
-        <!-- 非数据库：数据源选择 -->
+        <!-- 非数据库：数据源选择(集成最近导入分组) -->
         <div v-else class="border-b border-brand-border px-3 py-2">
           <div class="mb-1 text-12px text-brand-text-3">数据源</div>
+          <!--
+            ★ size="medium" 避免 dropdown 字号偏小;
+              :consistent-menu-width="false" 让菜单按内容自然撑开;
+              不传 render-option —— 让 NSelect 自己渲染,点选稳定可靠
+          -->
           <NSelect
-            size="small"
             :value="catalog.activeSourceId"
             :options="sourceOptions"
+            :consistent-menu-width="false"
             @update:value="catalog.selectSource($event)"
           />
+
+          <!--
+            当前选中的 source 是导入数据时,显示 toolbar
+            容纳重命名/删除 —— 不进 dropdown 内部,避免与 option click 冲突
+          -->
+          <div
+            v-if="activeImportedItem && !isRenaming"
+            class="imported-toolbar mt-1 flex items-center gap-1"
+          >
+            <span class="text-11px text-brand-text-3">
+              {{ activeImportedItem.fieldCount }} 字段 · {{ activeImportedItem.recordCount }} 行 ·
+              {{ formatRelativeTime(activeImportedItem.importedAt) }}
+            </span>
+            <span class="flex-1" />
+            <NTooltip>
+              <template #trigger>
+                <NButton size="tiny" quaternary @click="startRename">
+                  <div class="i-carbon-edit text-12px" />
+                </NButton>
+              </template>
+              重命名
+            </NTooltip>
+            <NPopconfirm @positive-click="onDeleteImported">
+              <template #trigger>
+                <NButton size="tiny" quaternary type="error">
+                  <div class="i-carbon-trash-can text-12px" />
+                </NButton>
+              </template>
+              删除「{{ activeImportedItem.sourceName }}」?导入数据将一并移除。
+            </NPopconfirm>
+          </div>
+
+          <!-- 重命名编辑态 -->
+          <div
+            v-if="activeImportedItem && isRenaming"
+            class="imported-toolbar mt-1 flex items-center gap-1"
+          >
+            <NInput
+              v-model:value="editingName"
+              size="tiny"
+              placeholder="新名字"
+              data-rename-input
+              @keydown="(e: KeyboardEvent) => {
+                if (e.key === 'Enter') commitRename()
+                else if (e.key === 'Escape') cancelRename()
+              }"
+            />
+            <NButton size="tiny" type="primary" @click="commitRename">确定</NButton>
+            <NButton size="tiny" quaternary @click="cancelRename">取消</NButton>
+          </div>
         </div>
 
         <!-- 字段树 -->
@@ -279,5 +450,34 @@ const typeLabel = (type: string): string => {
 .field-item.is-new {
   border-left: 2px solid var(--brand-warning, #d97706);
   padding-left: 6px;
+}
+/**
+ * ★ 数据源下拉字号修复
+ * - naive-ui 的 n-select 在 size=small 时,弹层继承的小字号让用户看不清楚
+ * - 这里强制弹层用 medium 字号(13px),行高 22px
+ * - 通过 :deep() 选中弹层 DOM(n-select 渲染到 body,scoped 样式需深穿透)
+ */
+:deep(.n-base-select-menu) {
+  font-size: 13px;
+}
+:deep(.n-base-select-option) {
+  height: auto;
+  min-height: 28px;
+  padding: 4px 10px;
+  line-height: 20px;
+}
+/**
+ * imported-toolbar:导入 source 的 hover 操作条(在 NSelect 下方)
+ * - 永远显示(不是 hover 才显示)—— toolbar 一直可见,操作可达性最好
+ * - 默认是低对比,鼠标进入时变亮
+ */
+.imported-toolbar {
+  padding: 2px 2px;
+  border-radius: 4px;
+  opacity: 0.85;
+  transition: opacity 0.15s;
+}
+.imported-toolbar:hover {
+  opacity: 1;
 }
 </style>

@@ -5,8 +5,10 @@
  *
  * 约定（与导入弹窗一致）：
  * - 导入文件的第一行作为列标题（表名取自文件名）；其余每行作为一条记录。
- * - 解析结果交给 DataImportModal 做「预览 / 列改名 / 删列 / 删行」，确认后才落为
- *   画布上的「内嵌数据表格」（TableControl.data），从而与 dataSource 字段绑定彻底解耦。
+ * - 解析结果交给 DataImportModal 做「预览 / 列改名 / 删列 / 删行」，确认后由
+ *   designer.importAsFieldSource 注册为字段目录,用户从字段树拖到控件上。
+ *
+ * 【2026-10-21】rows 不再是唯一成功判据 —— 见 ParsedData.detailKey / columnBinding。
  */
 import { csvToRecords } from './csv'
 
@@ -17,9 +19,22 @@ export interface ImportColumn {
   title: string
 }
 
+/** columns 在字段目录里的归属,用于把弹窗里改的标题落到正确的路径前缀上 */
+export interface ColumnBinding {
+  /** 字段目录里的表 ID */
+  tableId: string
+  /** 字段路径前缀,末尾自带 '.' 或 '[].' */
+  pathPrefix: string
+}
+
 export interface ParsedData {
   sourceName: string
   columns: ImportColumn[]
+  /**
+   * 明细行。**合法地可能为空数组** —— 文件只有 {Header:{...}} 这种「单实体单据」
+   * （秤具标识卡）时就是这种形态:没有明细行,但表头字段一个不少。
+   * 判断「这个文件有没有东西」要看 hasEnvelopeContent(envelope),不要看 rows.length。
+   */
   rows: Array<Record<string, unknown>>
   /**
    * 原始信封对象 —— 给字段内省 + businessData 用,与 rows 的关系:
@@ -28,10 +43,24 @@ export interface ParsedData {
    * - CSV / Excel → envelope = {ReportItems: rows},无 Header/Footer
    *
    * 字段路径约定(与 clientDb / 后端 catalog 一致):
-   * - 明细数组字段: ReportItems[].<key>
+   * - 明细数组字段: <detailKey>[].<key>（detailKey 多数情况是 ReportItems）
    * - 主表标量字段: Header.<key>(仅业务信封场景)
    */
   envelope: Record<string, unknown>
+  /**
+   * rows 取自 envelope 的哪个顶层键。
+   * - 有明细数组 → 就是那个 key（可能是 ReportItems,也可能是 dataSource / listData / Details）
+   * - 顶层数组 / CSV / Excel → 'ReportItems'（envelope 是我们造的,统一用这个名字）
+   * - 文件没有任何明细数组 → null(envelope-only 模式,rows 合法地为 [])
+   */
+  detailKey: string | null
+  /**
+   * columns 拼进字段路径时该用的前缀。
+   * 2026-10-21 起由本字段驱动,不再在 designer.ts 里写死 'ReportItems[].' ——
+   * 写死会让明细数组叫 dataSource / listData 的文件(实测命中 0/29、0/54)
+   * 列改名全部静默失效,因为 introspect-json 用的是真实 topKey。
+   */
+  columnBinding: ColumnBinding
 }
 
 /**
@@ -48,38 +77,120 @@ export interface ParsedData {
  * 2026-10-08 用户反馈:raw-material.json 走检验报告业务信封(Header+ReportItems+Footer),
  * 旧解析只认 records/data/items,返回空数组,前端弹"文件中没有可解析的数据行"。
  * 业务数据文件是 user 落地里最常见的格式,不应该要求手工展平。
+ *
+ * 【2026-10-21】返回值从裸数组改成 {rows, key} —— key 是「rows 取自哪个顶层键」。
+ * 不返回 key 的话,消费方只能猜 'ReportItems',而明细数组真叫 dataSource/listData 的
+ * 文件猜不到,列改名就会静默失效(实测 0/29、0/54)。
  */
-function normalizeJsonRecords(input: unknown): Record<string, unknown>[] {
+interface NormalizedJson {
+  rows: Record<string, unknown>[]
+  /** 取自哪个顶层键;顶层数组时为 null,由调用方兜成 'ReportItems' */
+  key: string | null
+}
+
+function normalizeJsonRecords(input: unknown): NormalizedJson {
   if (Array.isArray(input)) {
-    return input.filter((x) => x && typeof x === 'object') as Record<string, unknown>[]
+    return {
+      rows: input.filter((x) => x && typeof x === 'object') as Record<string, unknown>[],
+      key: null,
+    }
   }
-  if (!input || typeof input !== 'object') return []
+  if (!input || typeof input !== 'object') return { rows: [], key: null }
   const obj = input as Record<string, unknown>
+  const isRowArray = (v: unknown): v is Record<string, unknown>[] =>
+    Array.isArray(v) && v.length > 0 && v.every((x) => x && typeof x === 'object')
 
   // 1) 显式信封
-  const envArr = obj.records ?? obj.data ?? obj.items
-  if (Array.isArray(envArr) && envArr.length > 0) {
-    return envArr.filter((x) => x && typeof x === 'object') as Record<string, unknown>[]
+  for (const k of ['records', 'data', 'items']) {
+    if (isRowArray(obj[k])) return { rows: obj[k] as Record<string, unknown>[], key: k }
   }
 
   // 2) 业务数据信封 —— 按常见 key 顺序找明细数组
-  const businessKeys = ['ReportItems', 'Details', 'Rows', 'Items', 'List']
-  for (const k of businessKeys) {
-    const v = obj[k]
-    if (Array.isArray(v) && v.length > 0 && v.every((x) => x && typeof x === 'object')) {
-      return v as Record<string, unknown>[]
-    }
+  for (const k of ['ReportItems', 'Details', 'Rows', 'Items', 'List']) {
+    if (isRowArray(obj[k])) return { rows: obj[k] as Record<string, unknown>[], key: k }
   }
 
   // 3) 兜底:扫所有顶层字段,取第一个 object 数组
-  //    (Header/Footer 标量对象被 typeof === 'object' && !Array.isArray 排除)
-  for (const v of Object.values(obj)) {
-    if (Array.isArray(v) && v.length > 0 && v.every((x) => x && typeof x === 'object')) {
-      return v as Record<string, unknown>[]
-    }
+  //    (Header/Footer 标量对象被 !Array.isArray 排除)
+  for (const [k, v] of Object.entries(obj)) {
+    if (isRowArray(v)) return { rows: v as Record<string, unknown>[], key: k }
   }
 
-  return []
+  return { rows: [], key: null }
+}
+
+/**
+ * 是否 plain object。**判定口径必须与 introspect-json.ts 的 isPlainObject 逐字一致** ——
+ * 两边不一致会导致「内省产出的路径」和「弹窗派生出来的列 key」对不上,改名又失效。
+ */
+function isPlainObj(v: unknown): v is Record<string, unknown> {
+  if (v === null || typeof v !== 'object') return false
+  if (Array.isArray(v)) return false
+  if (v instanceof Date || v instanceof RegExp || v instanceof Map || v instanceof Set) return false
+  const proto = Object.getPrototypeOf(v)
+  return proto === Object.prototype || proto === null
+}
+
+/**
+ * envelope 里有没有任何可内省的内容。
+ * 用于替代「rows.length === 0 就抛错」这个过严的判据 ——
+ * {Header:{...}} 有 29 个字段,凭什么算「没有可解析的数据」。
+ */
+export function hasEnvelopeContent(env: Record<string, unknown> | null | undefined): boolean {
+  if (!env || typeof env !== 'object') return false
+  return Object.values(env).some((v) => (Array.isArray(v) ? v.some(isPlainObj) : isPlainObj(v)))
+}
+
+/**
+ * 无明细行时,表头字段挂在哪个顶层键下。优先叫 Header 的,否则第一个 plain object。
+ */
+function pickHeaderKey(env: Record<string, unknown>): string | null {
+  if (isPlainObj(env.Header)) return 'Header'
+  for (const [k, v] of Object.entries(env)) if (isPlainObj(v)) return k
+  return null
+}
+
+/**
+ * 从表头对象派生列,key 是**相对 headerKey 的叶子路径** —— 拼上 columnBinding.pathPrefix
+ * 后必须与 introspect-json 产出的 FieldDef.path 逐字相同,否则改名匹配不上。
+ *
+ * 规则严格对齐 introspectObject:
+ *   plain object  → 递归,路径加 '.' ,本层不产列
+ *   对象数组       → 递归进「所有元素 key 的并集」,路径加 '[].'
+ *   标量 / 标量数组 → 出叶子
+ */
+function deriveHeaderColumns(
+  obj: Record<string, unknown>,
+  pathPrefix: string,
+  depth: number,
+  maxDepth: number,
+): ImportColumn[] {
+  if (depth >= maxDepth) return []
+  const out: ImportColumn[] = []
+  for (const key of Object.keys(obj)) {
+    const value = obj[key]
+    const fullPath = pathPrefix + key
+    if (isPlainObj(value)) {
+      out.push(...deriveHeaderColumns(value, fullPath + '.', depth + 1, maxDepth))
+      continue
+    }
+    if (Array.isArray(value)) {
+      const merged: Record<string, unknown> = {}
+      let hasObj = false
+      for (const item of value) {
+        if (isPlainObj(item)) {
+          hasObj = true
+          Object.assign(merged, item)
+        }
+      }
+      if (hasObj) {
+        out.push(...deriveHeaderColumns(merged, fullPath + '[].', depth + 1, maxDepth))
+        continue
+      }
+    }
+    out.push({ key: fullPath, title: fullPath })
+  }
+  return out
 }
 
 /** 从记录数组推导列（取所有行的 key 并集，保留首次出现顺序；空键名补 col{序号}） */
@@ -94,19 +205,27 @@ function deriveColumns(rows: Array<Record<string, unknown>>): ImportColumn[] {
   return [...seen.values()].map((key) => ({ key, title: key }))
 }
 
+/** 与 introspect-json.ts 的默认 maxDepth 保持一致,派生列才不会被提前截断 */
+const HEADER_MAX_DEPTH = 8
+
 export async function parseDataFile(file: File): Promise<ParsedData> {
   const name = file.name
   const ext = name.toLowerCase().split('.').pop() ?? ''
   const buf = await file.arrayBuffer()
   let rows: Array<Record<string, unknown>>
+  /** rows 取自 envelope 的哪个顶层键;CSV/Excel 与顶层数组由我们造 envelope,统一 'ReportItems' */
+  let detectedKey: string | null = null
   /** 顶层数组场景下保留原 JSON 给 introspectJson;CSV/Excel 也构造等效对象 */
   let envelope: Record<string, unknown> | null = null
 
   if (ext === 'csv') {
     rows = csvToRecords(new TextDecoder('utf-8').decode(buf))
+    detectedKey = 'ReportItems'
   } else if (ext === 'json') {
     const parsed = JSON.parse(new TextDecoder('utf-8').decode(buf)) as unknown
-    rows = normalizeJsonRecords(parsed)
+    const norm = normalizeJsonRecords(parsed)
+    rows = norm.rows
+    detectedKey = norm.key
     // ★ 业务信封场景:parse 后保留原对象,字段内省时 Header/Footer 也进字段树
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       envelope = parsed as Record<string, unknown>
@@ -118,20 +237,47 @@ export async function parseDataFile(file: File): Promise<ParsedData> {
     const sheet = sheetName ? wb.Sheets[sheetName] : undefined
     if (!sheet) throw new Error('Excel 文件中没有可读取的工作表')
     rows = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false }) as Record<string, unknown>[]
+    detectedKey = 'ReportItems'
   } else {
     throw new Error(`不支持的文件类型：.${ext}（仅支持 .csv / .json / .xlsx / .xls）`)
   }
-
-  if (rows.length === 0) throw new Error('文件中没有可解析的数据行')
 
   // 顶层数组 / CSV / Excel 场景:envelope = { ReportItems: rows }
   // 字段路径形如 ReportItems[].xxx,与 clientDb / 后端 catalog 一致
   const finalEnvelope = envelope ?? { ReportItems: rows }
 
+  if (rows.length === 0 && !hasEnvelopeContent(finalEnvelope)) {
+    throw new Error(
+      Object.keys(finalEnvelope).length === 0
+        ? '文件内容为空'
+        : '文件中没有任何对象型字段（只有标量或空数组），无法推导字段目录',
+    )
+  }
+
+  const detailKey = rows.length > 0 ? detectedKey ?? 'ReportItems' : null
+  // 无明细行 → 列从表头对象派生,归属到 Header.(或第一个 plain object 顶层键)
+  const headerKey = detailKey === null ? pickHeaderKey(finalEnvelope) : null
+  const columnBinding: ColumnBinding =
+    detailKey !== null
+      ? { tableId: detailKey, pathPrefix: `${detailKey}[].` }
+      : { tableId: headerKey ?? '__root__', pathPrefix: headerKey ? `${headerKey}.` : '' }
+
+  const columns =
+    detailKey === null && headerKey !== null
+      ? deriveHeaderColumns(
+          finalEnvelope[headerKey] as Record<string, unknown>,
+          '',
+          1,
+          HEADER_MAX_DEPTH,
+        )
+      : deriveColumns(rows)
+
   return {
     sourceName: name,
-    columns: deriveColumns(rows),
+    columns,
     rows,
     envelope: finalEnvelope,
+    detailKey,
+    columnBinding,
   }
 }

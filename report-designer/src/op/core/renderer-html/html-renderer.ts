@@ -42,6 +42,7 @@ import {
   type CssOptions,
 } from './css-generator'
 import { MM_TO_PX } from '@op/utils/constants'
+import { NATURAL_H, compactCellStyle } from '@op/core/layout-engine/table-cells'
 
 /* -------------------------------- 转义 -------------------------------- */
 
@@ -318,6 +319,25 @@ const ROW_CLASS: Record<RenderRow['kind'], string> = {
 }
 
 /**
+ * tr inline style：固定行高模式压缩到 naturalH 以下时，
+ * 追加 CSS 变量下发缩放后的字号/行高/内边距（td 经自定义属性继承拿到），
+ * 否则只输出高度。row.height ≥ NATURAL_H 时零输出（= 旧行为，向后兼容）。
+ */
+function rowStyleAttr(row: RenderRow): string {
+  if (row.height < NATURAL_H) {
+    const c = compactCellStyle(row.height)
+    return (
+      `height:${mmv(row.height)};` +
+      `--op-cell-font:${c.fontPt}pt;` +
+      `--op-cell-lh:${c.lineHeight};` +
+      `--op-cell-pad-y:${mmv(c.padY)};` +
+      `--op-cell-pad-x:${mmv(c.padX)}`
+    )
+  }
+  return `height:${mmv(row.height)}`
+}
+
+/**
  * 输出单元格完整样式。
  * 只写**显式设置过**的属性，其余交给 `tableCss()` 的类规则兜底 —— 设计期 overlay
  * （table-design-render.ts）走的是同一套取舍，两端因此像素级一致。
@@ -351,7 +371,7 @@ function renderRow(row: RenderRow, striped: boolean): string {
     })
     .join('')
 
-  return `<tr class="${cls.join(' ')}" style="height:${mmv(row.height)}">${cells}</tr>`
+  return `<tr class="${cls.join(' ')}" style="${escapeHtml(rowStyleAttr(row))}">${cells}</tr>`
 }
 
 function renderTable(node: PlacedTable): string {

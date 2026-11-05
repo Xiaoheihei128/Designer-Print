@@ -1,6 +1,6 @@
-import { defineConfig, presetWind4, presetIcons } from 'unocss'
-// 注: unocss 66.8.1 presetIcons 在本环境无法加载图标(自动 loader 失效),
-// 图标由 scripts/build-icons.mjs 生成静态 CSS(public/icons.css, index.html 全局引入)
+import { defineConfig, presetWind4 } from 'unocss'
+// 注: unocss 66.8.1 presetIcons 已在 lib build 时移除(避免 ACCESS_VIOLATION),
+// 图标由 scripts/build-icons.mjs 生成静态 CSS(public/icons.css, 合并进主 css)
 
 /**
  * unocss 品牌色 —— 取 main.css 中的 CSS 变量（随亮暗主题自动切换）
@@ -14,7 +14,8 @@ export default defineConfig({
     presetWind4({
       darkMode: 'class', // html.dark → 与 naive-ui darkTheme 同 class
     }),
-    presetIcons({ scale: 1.2, warn: true }),
+    // 移除 presetIcons:用 scripts/build-icons.mjs 替代(避免 unocss 66.8.1 + vite 8.2
+    // 在 generateBundle 末尾触发 STATUS_ACCESS_VIOLATION(0xC0000005))
   ],
   /**
    * 图标安全清单：CellToolbar 等处的对齐/垂直对齐图标用 `` `i-carbon-xxx-${v}` `` 模板字面量

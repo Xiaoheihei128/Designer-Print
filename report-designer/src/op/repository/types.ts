@@ -7,7 +7,7 @@
  * - 未配置后端接口时，使用 createLocalRepository（localStorage），功能不受影响
  */
 import type { AnyControl } from '@op/types/control'
-import type { TemplateData } from '@op/types/template'
+import type { MatchRule, TemplateData } from '@op/types/template'
 
 /** 模板记录 = 协议数据 + 管理元信息 */
 export interface TemplateRecord {
@@ -18,6 +18,12 @@ export interface TemplateRecord {
   deletable?: boolean
   updatedAt?: string
   data: TemplateData<AnyControl>
+  /**
+   * 匹配规则顶层副本（与 data.matchRules 镜像）。
+   * 顶层存在是为了让 `repository.update(id, { matchRules })` 单独 patch 时不必
+   * 把整个 TemplateData 都传过来（data 体积大）。读取时优先取 data.matchRules。
+   */
+  matchRules?: MatchRule[]
 }
 
 export interface TemplateSummary {

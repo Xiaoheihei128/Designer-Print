@@ -58,6 +58,59 @@ const _CELL_PADDING_X = 2
 const _BORDER_MM = 0.2
 const _MIN_ROW_HEIGHT = 6
 
+/**
+ * ★ 2026-10-28 行高压缩：CSS 内容最小高度（含 border）≈ 7.086mm。
+ *   `table-layout:fixed` 下 tr height 是最小值，td 内容(font×lh + 2×pad + 2×border)
+ *   需要 ≥ 此值就把行撑到 naturalH，tr height 被忽略 —— 这是"行高只能增大不能压缩"的根因。
+ *   固定行高 < NATURAL_H 时启用压缩（缩小字号+行高+内边距），见 compactCellStyle。
+ */
+export const NATURAL_H =
+  ptToMm(_TABLE_FONT_SIZE_PT) * _LINE_HEIGHT_FACTOR + 2 * _CELL_PADDING_Y + 2 * _BORDER_MM
+/** 固定行高压缩下限（用户确认 3mm）。auto 模式仍用 _MIN_ROW_HEIGHT=6（内容驱动，不压缩）。 */
+export const MIN_ROW_HEIGHT_FIXED = 3
+
+/**
+ * ★ 2026-10-28 行高压缩：给定行高，返回按比例缩放后的字号/行高/内边距。
+ *
+ * 策略（用户确认：字号+行高+内边距都缩）：
+ * - 行高 ≥ NATURAL_H → 返回默认值（9pt / 1.35 / 1.2mm / 2mm），不压缩，现有模板行为不变。
+ * - 行高 < NATURAL_H → 缩放因子 k = (行高 - 2×border) / naturalContent；
+ *   line-height 下限 1.0（防止行高 <1 时字形被裁切），触底后剩余预算分给字号+内边距。
+ *
+ * 设计画布（table-design-render）与打印（html-renderer）共用本函数 + 同一份 tableCss 变量规则，
+ * 保证"所见即所得"。
+ */
+export function compactCellStyle(rowHeightMm: number): {
+  fontPt: number
+  lineHeight: number
+  padY: number
+  padX: number
+} {
+  const F = _TABLE_FONT_SIZE_PT
+  const LH = _LINE_HEIGHT_FACTOR
+  const PAD_Y = _CELL_PADDING_Y
+  const PAD_X = _CELL_PADDING_X
+  const B = _BORDER_MM
+  // naturalContent = 不含 border 的内容最小高度（font×lh + 2×padY）
+  const naturalContent = ptToMm(F) * LH + 2 * PAD_Y
+  // 扣除上下 border 后的内容预算
+  const target = Math.max(0, rowHeightMm - 2 * B)
+  if (target >= naturalContent) {
+    return { fontPt: F, lineHeight: LH, padY: PAD_Y, padX: PAD_X }
+  }
+  // 缩放因子 k；line-height 下限 1.0
+  const k = target / naturalContent
+  const lh = Math.max(1.0, LH * k)
+  // lh 触底后重新分配：让 font×lh + 2×padY = target
+  const k2 = target / (ptToMm(F) * lh + 2 * PAD_Y)
+  return {
+    fontPt: F * k2,
+    lineHeight: lh,
+    padY: PAD_Y * k2,
+    padX: PAD_X * k2,
+  }
+}
+
 export type DesignRowKind = 'header' | 'data' | 'static'
 
 /**
@@ -333,8 +386,18 @@ export function designRowHeights(control: TableControl, heightMm?: number): numb
     // ── 数据表：与渲染端 measureRowHeight 一致 ──
     const mode = control.options?.rowHeightMode ?? 'auto'
     if (mode === 'fixed') {
-      const fixedH = Math.max(_MIN_ROW_HEIGHT, control.options?.rowHeight ?? 8)
-      return Array.from({ length: grid.rowCount }, () => fixedH)
+      // ★ 2026-10-28 行高压缩：
+      //   - 表头行 → max(NATURAL_H, userH)：不压缩，保持可读
+      //   - 数据样例行 + 静态尾行 → max(MIN_ROW_HEIGHT_FIXED, userH)：可压缩到 3mm
+      //   行高 < NATURAL_H 时 CSS 通过 compactCellStyle 缩字号/行高/内边距，
+      //   让 td 内容不再撑高 tr height（旧逻辑 naturalH 撑高保护已移除）。
+      const userH = control.options?.rowHeight ?? 8
+      return Array.from({ length: grid.rowCount }, (_, r) => {
+        const kind = designRowInfo(grid, r).kind
+        return kind === 'header'
+          ? Math.max(NATURAL_H, userH)
+          : Math.max(MIN_ROW_HEIGHT_FIXED, userH)
+      })
     }
     // auto：逐行按内容换行测量，与渲染端 measureRowHeight 完全一致（共用同一款 DomMeasurer）。
     //   - 绑定 / 表达式 / 聚合 token 单元格 → 画布强制 nowrap 单行（ellipsis），跳过不撑高
@@ -347,16 +410,21 @@ export function designRowHeights(control: TableControl, heightMm?: number): numb
       const measurer = getSharedMeasurer()
       return grid.cells.map((row, r) => {
         const kind = designRowInfo(grid, r).kind
-        let maxH = 0
+        // ★ 空 cell 仍按 1 行行高计:即使 cell.text/segments 全空,td 也有 line-height 撑出空行
+        //   (CSS:line-height × font-size 是 td 的最小高度),否则空行塌成 MIN(6mm),
+        //   比实际 CSS 渲染(7.086mm)少 1mm/行,框比表短 N×1mm。
+        const emptyRowH = ptToMm(_TABLE_FONT_SIZE_PT) * _LINE_HEIGHT_FACTOR
+        let maxH = emptyRowH
         for (let c = 0; c < row.length; c++) {
           const cell = row[c]
           if (!cell) continue
-          // 绑定 / 表达式 / 聚合 token 单元格：画布渲染为 nowrap 单行占位符，
-          // 仍要按单行高度计入行高（否则该行塌成 MIN_ROW_HEIGHT，而真实占位符占 ~1 行）。
-          const isPlaceholder = Boolean(cell.field || cell.expression || isAggToken(cell.text ?? ''))
-          const measured = isPlaceholder
-            ? cell.text || cell.field || cell.expression || ' '
-            : cell.text ?? ''
+          // ★ Plan B 修复:读 segments 单源,不能用 cell.text/field 老字段判定
+          //   —— 新建表走 cellFromColumn 只写 segments,老路径永远空,导致
+          //   measured='' 跳过 → 行高塌成 MIN_ROW_HEIGHT(6mm),实际渲染 7.086mm,
+          //   Fabric 框比表短 N 行。cellMeasurementInfo 与 renderTableGridHtml 的
+          //   读法对齐(见 table-design-render.ts:108 placeholderOf),segments 优先
+          //   + 老字段兜底,保证新建 / 老模板都正确。
+          const { isPlaceholder, measured } = cellMeasurementInfo(cell)
           if (!measured) continue
           const col = control.columns?.[c]
           const style = resolveCellStyleFor(control, col, cell, kind)
@@ -395,7 +463,9 @@ export function designRowHeights(control: TableControl, heightMm?: number): numb
   }
   const headerShare = Math.min(totalH * 0.32, headerRows * 8)
   const headerRowH = headerRows > 0 ? headerShare / headerRows : 0
-  const bodyH = Math.max(4, (totalH - headerShare) / bodyCount)
+  // ★ 2026-10-28 行高压缩：bodyH 下限降到 MIN_ROW_HEIGHT_FIXED(3mm)，
+  //   布局网格也能压到 3mm；bodyH < NATURAL_H 时 renderer 通过 compactCellStyle 缩内容。
+  const bodyH = Math.max(MIN_ROW_HEIGHT_FIXED, (totalH - headerShare) / bodyCount)
   const out: number[] = []
   for (let r = 0; r < grid.rowCount; r++) out.push(r < headerRows ? headerRowH : bodyH)
   return out

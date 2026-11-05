@@ -1,0 +1,109 @@
+{
+  "Header": {
+    "ReportNo": "RM-2026-00123",
+    "ReportDate": "2026-08-12",
+    "Inspector": "张三",
+    "Approver": "李四",
+    "SupplierName": "XX化工有限公司",
+    "SupplierCode": "S0089",
+    "MaterialName": "环氧树脂",
+    "MaterialCode": "M10021",
+    "BatchNo": "B20260725",
+    "Quantity": 500,
+    "Unit": "kg",
+    "ProductionDate": "2026-07-10",
+    "ExpiryDate": "2028-07-10",
+    "InspectionBasis": "GB/T 1234-2020",
+    "Photo1": "/upload/rm/photo01.jpg",
+    "Result": "合格"
+  },
+  "ReportItems": [
+    {
+      "AnalysisItem": "外观",
+      "TestStandard": "无色透明液体，无杂质",
+      "FinalVal": "无色透明，无杂质",
+      "InspectionResultName": "合格",
+      "TestRecord": [
+        {
+          "RecordNo": "R001",
+          "TestTime": "2026-08-10 09:20",
+          "Operator": "检验员A",
+          "EnvTemp": "25℃",
+          "EnvHumidity": "55%"
+        },
+         {
+          "RecordNo": "R002",
+          "TestTime": "2026-08-10 09:21",
+          "Operator": "检验员A1",
+          "EnvTemp": "253℃",
+          "EnvHumidity": "54%"
+        },
+         {
+          "RecordNo": "R003",
+          "TestTime": "2026-08-10 09:22",
+          "Operator": "检验员A2",
+          "EnvTemp": "253℃",
+          "EnvHumidity": "50%"
+        }
+      ]
+    },
+
+    {
+      "AnalysisItem": "粘度",
+      "TestStandard": "12000~15000 mPa·s",
+      "FinalVal": "13200 mPa·s",
+      "InspectionResultName": "合格",
+      "TestRecord": [
+        {
+          "RecordNo": "R008",
+          "TestTime": "2026-08-10 09:40",
+          "Operator": "检验员A2",
+          "EnvTemp": "25℃",
+          "EnvHumidity": "55%"
+        },
+        {
+          "RecordNo": "R023",
+          "TestTime": "2026-08-10 10:10",
+          "Operator": "检验员A",
+          "EnvTemp": "25℃",
+          "EnvHumidity": "55%"
+        }
+      ]
+    },
+    {
+      "AnalysisItem": "固含量",
+      "TestStandard": "≥98%",
+      "FinalVal": "97.2%",
+      "InspectionResultName": "不合格",
+      "TestRecord": [
+        {
+          "RecordNo": "R004",
+          "TestTime": "2026-08-10 10:30",
+          "Operator": "检验员B",
+          "EnvTemp": "24℃",
+          "EnvHumidity": "58%"
+        },
+        {
+          "RecordNo": "R005",
+          "TestTime": "2026-08-10 10:35",
+          "Operator": "检验员B1",
+          "EnvTemp": "24℃",
+          "EnvHumidity": "57%"
+        },
+        {
+            "RecordNo": "R006",
+            "TestTime": "2026-08-10 10:40",
+            "Operator": "检验员B2",
+            "EnvTemp": "24℃",
+            "EnvHumidity": "56%"
+        }
+      ]
+    }
+  ],
+  "Footer": {
+    "Conclusion": "除固含量项目不合格，其余项目合格，建议评审处置",
+    "TotalItems": 3,
+    "QualifiedItems": 2,
+    "UnqualifiedItems": 1
+  }
+}

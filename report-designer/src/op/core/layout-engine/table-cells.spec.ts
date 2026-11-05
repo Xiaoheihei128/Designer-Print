@@ -11,6 +11,7 @@ import {
   addTableColumn,
   buildDesignGrid,
   computeSpanLayout,
+  compactCellStyle,
   designRowHeights,
   designRowInfo,
   ensureCells,
@@ -18,6 +19,8 @@ import {
   insertTableColumn,
   insertTableRow,
   moveTableColumn,
+  NATURAL_H,
+  MIN_ROW_HEIGHT_FIXED,
   normalizeCellRows,
   patchCell,
   patchCellStyle,
@@ -782,6 +785,87 @@ describe('designRowHeights —— 画布行高与渲染一致（所见即所得�
       setGridRows(ensureCells(baseTable({ dataSource: 'items', staticRows: 0 })), { staticRows: 3 }),
     )
     expect(after.height).toBeGreaterThan(before.height)
+  })
+})
+
+describe('行高压缩（fixed 模式 < NATURAL_H 时缩字号/行高/内边距）', () => {
+  it('NATURAL_H ≈ 7.086mm（CSS 内容最小高度，含 border）', () => {
+    expect(NATURAL_H).toBeCloseTo(7.0862, 3)
+    expect(MIN_ROW_HEIGHT_FIXED).toBe(3)
+  })
+
+  it('compactCellStyle：行高 ≥ NATURAL_H 时不压缩，值接近默认（向后兼容）', () => {
+    const c8 = compactCellStyle(8)
+    expect(c8.fontPt).toBeCloseTo(9, 3)
+    expect(c8.lineHeight).toBeCloseTo(1.35, 3)
+    expect(c8.padY).toBeCloseTo(1.2, 3)
+    expect(c8.padX).toBeCloseTo(2, 3)
+    // NATURAL_H 边界：接近默认值（压缩因子 ≈1，非精确相等）
+    const cNat = compactCellStyle(NATURAL_H)
+    expect(cNat.fontPt).toBeCloseTo(9, 1)
+    expect(cNat.padY).toBeCloseTo(1.2, 1)
+  })
+
+  it('compactCellStyle：行高 < NATURAL_H 时按比例缩小，lh 下限 1.0', () => {
+    const c3 = compactCellStyle(3)
+    expect(c3.fontPt).toBeCloseTo(4.197, 2)
+    expect(c3.lineHeight).toBeCloseTo(1.0, 3) // 触底
+    expect(c3.padY).toBeCloseTo(0.560, 2)
+    expect(c3.padX).toBeCloseTo(0.933, 2)
+    // 更小的行高也应≥0、不崩（由 caller max(3,..) 兜底，helper 自身不崩）
+    const c1 = compactCellStyle(1)
+    expect(c1.fontPt).toBeGreaterThan(0)
+    expect(c1.lineHeight).toBeGreaterThanOrEqual(1.0)
+  })
+
+  it('designRowHeights fixed：表头不压缩(NATURAL_H)，数据/静态可压到 rowHeight', () => {
+    const rows = designRowHeights(
+      baseTable({
+        dataSource: 'items',
+        staticRows: 1,
+        options: { rowHeightMode: 'fixed', rowHeight: 4 },
+      }),
+    )
+    // 行序：表头(0) + 数据样例(1) + 静态尾(2)
+    expect(rows[0]).toBeCloseTo(NATURAL_H, 4) // 表头保持可读
+    expect(rows[1]).toBe(4) // 数据样例行压缩
+    expect(rows[2]).toBe(4) // 静态尾行同样可压缩（非表头都压缩）
+    const sum = rows.reduce((s, h) => s + h, 0)
+    expect(sum).toBeCloseTo(NATURAL_H + 4 + 4, 4) // ≈ 15.09mm
+  })
+
+  it('designRowHeights fixed：rowHeight 超 NATURAL_H 时所有行等高（旧行为不变）', () => {
+    const rows = designRowHeights(
+      baseTable({
+        dataSource: 'items',
+        staticRows: 1,
+        options: { rowHeightMode: 'fixed', rowHeight: 10 },
+      }),
+    )
+    expect(rows.every((h) => h === 10)).toBe(true)
+  })
+
+  it('designRowHeights fixed：rowHeight 缺省回退 8mm（不压缩）', () => {
+    const rows = designRowHeights(baseTable({ dataSource: 'items', options: { rowHeightMode: 'fixed' } }))
+    expect(rows.every((h) => h === 8)).toBe(true)
+  })
+
+  it('designRowHeights fixed：rowHeight < 3mm 时下限夹紧到 MIN_ROW_HEIGHT_FIXED', () => {
+    const rows = designRowHeights(
+      baseTable({
+        dataSource: 'items',
+        options: { rowHeightMode: 'fixed', rowHeight: 1 },
+      }),
+    )
+    // 表头仍 NATURAL_H，数据样例行夹紧到 3
+    expect(rows[0]).toBeCloseTo(NATURAL_H, 4)
+    expect(rows[1]).toBe(MIN_ROW_HEIGHT_FIXED)
+  })
+
+  it('auto 模式不受压缩：内容驱动，单行 ≈ 6.686mm（不含 border，低于 NATURAL_H）', () => {
+    const rows = designRowHeights(baseTable({ dataSource: 'items', staticRows: 1, height: 999 }))
+    const singleLineH = (9 * (25.4 / 72)) * 1.35 + 2 * 1.2
+    for (const h of rows) expect(h).toBeCloseTo(Math.max(6, singleLineH), 3)
   })
 })
 

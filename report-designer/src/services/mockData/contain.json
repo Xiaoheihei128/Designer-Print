@@ -1,0 +1,20 @@
+[
+            {
+                "createTime": null,
+                "updateTime": null,
+                "modifier": null,
+                "createdBy": null,
+                "creatorName": null,
+                "modifierName": null,
+                "deleted": null,
+                "deletedRemark": null,
+                "id": "202508130001",
+                "code": "RQ001",
+                "name": "药用低密度聚乙烯袋",
+                "unit": "kg",
+                "weight": 0.0600,
+                "standardCapacity": 50.0000,
+                "storageLocation": "称量室",
+                "remarks": ""
+            }
+ ]

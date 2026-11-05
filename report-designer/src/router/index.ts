@@ -29,6 +29,14 @@ const router = createRouter({
       path: '/matcher',
       name: 'TemplateMatcher',
       component: TemplateMatcher
+    },
+    {
+      // MES 嵌入打印预览入口(URL 跳转方案)
+      // 典型 URL: /print?mode=preview&templateId=auto&data=...&ts=...&token=...
+      path: '/print',
+      name: 'Print',
+      component: () => import('@/views/print/index.vue'),
+      meta: { hideNav: true }
     }
   ]
 })

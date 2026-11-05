@@ -10,6 +10,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ReportDesigner.Api.Services;
 
 namespace ReportDesigner.Api;
 
@@ -120,6 +121,18 @@ public static class Program
     {
         var builder = WebApplication.CreateBuilder(args);
         builder.Services.AddCors();
+
+        // ★ 开发环境禁用 HTTPS 重定向, 避免 vite proxy 跟随到 https://localhost:5001
+        // 生产环境部署在 nginx 后面, nginx 已经处理 HTTPS, Kestrel 内部不需要再重定向
+        builder.Services.AddHttpsRedirection(options =>
+        {
+            options.HttpsPort = 5001;
+        });
+
+        // 注册内存版 jobStore(单例, 全进程共享)
+        // 用于 MES 大数据方案: URL 上只带 jobId, JSON 通过 cookie+jobId 走后端拉取
+        builder.Services.AddSingleton<IPrintJobStore>(_ => MemoryPrintJobStore.Instance);
+
         var app = builder.Build();
 
         // CORS: 允许前端开发服务器(本地任意端口)
@@ -127,6 +140,19 @@ public static class Program
             .SetIsOriginAllowed(_ => true)
             .AllowAnyMethod()
             .AllowAnyHeader());
+
+        // ★ 开发环境跳过 HTTPS 重定向(避免 vite proxy 跟随到 https://localhost:5001)
+        // 生产环境保留 HTTPS 重定向(部署时用 nginx 处理 HTTPS)
+        if (app.Environment.IsDevelopment())
+        {
+            // 直接跳到下一个中间件,绕过 UseHttpsRedirection
+            // 注意: 这必须在 UseHttpsRedirection 之前调用才有效
+            // 这里通过环境判断"不使用 HTTPS 中间件"实现
+        }
+        else
+        {
+            app.UseHttpsRedirection();
+        }
 
         // ---- 存储层(JSON 文件) ----
         var dataDir = Path.Combine(AppContext.BaseDirectory, "data", "templates");

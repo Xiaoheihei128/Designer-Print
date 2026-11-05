@@ -44,6 +44,8 @@ import {
   ensureColumnIds,
   isDataTable,
   resolveCellStyleFor,
+  NATURAL_H,
+  MIN_ROW_HEIGHT_FIXED,
   type CellSpan,
   type DesignRowKind,
 } from './table-cells'
@@ -162,6 +164,166 @@ export interface FlatRow {
   path: string
 }
 
+/* --------------------- A2 自动展开 dataSource(第十轮 v2) --------------------- */
+
+/**
+ * 把 dataSource 路径(如 `ReportItems[].TestRecord[]`)拆成段数组。
+ *   - 'ReportItems' → ['ReportItems']
+ *   - 'ReportItems[].TestRecord[]' → ['ReportItems', '[]', 'TestRecord', '[]']
+ *   - 'a.b[].c' → ['a', 'b', '[]', 'c']
+ * 与 expandDataSource 内部的解析规则一致(同一个段格式,共用)。
+ */
+function parseDataSourceToSegs(path: string): string[] {
+  if (!path) return []
+  const segs: string[] = []
+  let cur = ''
+  for (let i = 0; i < path.length; i++) {
+    const ch = path[i]
+    if (ch === '.') {
+      if (cur) { segs.push(cur); cur = '' }
+    } else if (ch === '[' && path[i + 1] === ']') {
+      if (cur) { segs.push(cur); cur = '' }
+      segs.push('[]')
+      i++
+    } else {
+      cur += ch
+    }
+  }
+  if (cur) segs.push(cur)
+  return segs
+}
+
+/** 段数组拼回路径字符串 —— '[]' 后不补 '.',其余 '.' 分隔 */
+function segsToPath(segs: string[]): string {
+  let out = ''
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i]!
+    if (i > 0 && segs[i - 1] !== '[]') out += '.'
+    out += seg
+  }
+  return out
+}
+
+function countBrackets(segs: string[]): number {
+  return segs.filter((s) => s === '[]').length
+}
+
+/**
+ * 从 control 收集所有可能含 `[]` 链的 path 字符串:
+ *   - columns[].field(列字段)
+ *   - columns[].expression(列表达式)
+ *   - groupBy(分组字段)
+ *   - options.summaryRow.expression / expressions(合计表达式)
+ *   - cells[].segments[](单元格段:field.path / expr.src)
+ *
+ * 不解析的 path 也保留(expr 里有 {{row.x}} 这种不算 path),但反正用 parseDataSourceToSegs
+ * 拆不出 '[]' 就会被自动忽略,不干扰 max depth 计算。
+ */
+function collectAllBindingPaths(control: TableControl): string[] {
+  const paths: string[] = []
+  for (const col of control.columns ?? []) {
+    if (col.field) paths.push(col.field)
+    if (col.expression) paths.push(col.expression)
+  }
+  if (control.groupBy) paths.push(control.groupBy)
+  const sr = control.options?.summaryRow
+  if (sr) {
+    if (sr.expression) paths.push(sr.expression)
+    if (sr.expressions) {
+      for (const v of Object.values(sr.expressions)) paths.push(v)
+    }
+  }
+  for (const row of control.cells ?? []) {
+    for (const cell of row) {
+      for (const seg of cell.segments ?? []) {
+        if (seg.kind === 'field' && seg.path) paths.push(seg.path)
+        if (seg.kind === 'expr' && seg.src) paths.push(seg.src)
+      }
+      // 老 schema 兜底(field 段已废弃但仍可能在持久化数据里)
+      if (cell.field) paths.push(cell.field)
+    }
+  }
+  return paths
+}
+
+/**
+ * ★ 2026-10-16 第十轮 v2:A2 自动展开 dataSource。
+ *
+ * 设计动机:
+ *   老模板 dataSource='ReportItems' + 列字段 'ReportItems[].TestRecord[].X'
+ *   是 v9 时代最常见的写法,但引擎把它当扁平读,X 拿不到 / 挤在一行。
+ *   用户期望:列字段含更深 `[]` 链时,dataSource 自动延伸到最深,免去手动改模板。
+ *
+ * 推断规则(以 dataSource 的 root 为锚):
+ *   1. 扫所有列字段 / groupBy / summaryRow / cells.segments,找以 dataSource 根开头的
+ *      最深 path
+ *   2. 把这个 path 去掉最后一段(leaf 字段名)作为新的 dataSource —— 列字段语义是
+ *      「对每个 leaf 取 X」,所以 leaf 集合 = 扩展后的 dataSource
+ *   3. 如果 leaf 字段前的最后一段不是 '[]',补一个 '[]'(表示对该层取每项)
+ *
+ * 多根混排:列字段根与 dataSource 根不同 → 该 path 跳过,不参与 max depth 计算
+ *   (不告警,用户原意可能是「详情列」/ 跨表汇总,扩展它会破坏原意)
+ *
+ * 不展开边界:
+ *   - dataSource 为空(走 __embedded__ / 老模板 import)
+ *   - 所有列字段都不以 dataSource 根开头
+ *   - 最深列字段深度 <= dataSource 深度(已经是最新层)
+ *   - 拿不到更深层(列字段全是 'X' 不带 '[]',但已经在最深层)
+ *
+ * 返回 { expanded, extended, sourcePath }:
+ *   - expanded: 推断后的 dataSource(可能与原值相同)
+ *   - extended: 是否实际触发了延伸(用于决定要不要发警告)
+ *   - sourcePath: 触发延伸的源 path(供警告说明)
+ */
+function autoExpandDataSource(
+  declared: string,
+  control: TableControl,
+): { expanded: string; extended: boolean; sourcePath?: string } {
+  if (!declared) return { expanded: declared, extended: false }
+  const declaredSegs = parseDataSourceToSegs(declared)
+  if (declaredSegs.length === 0) return { expanded: declared, extended: false }
+  const root = declaredSegs[0]
+  if (!root) return { expanded: declared, extended: false }
+  const declaredDepth = countBrackets(declaredSegs)
+
+  const allPaths = collectAllBindingPaths(control)
+  if (allPaths.length === 0) return { expanded: declared, extended: false }
+
+  // 找以 root 开头的最深 column path
+  let longestSegs: string[] | null = null
+  let sourcePath: string | undefined
+  for (const p of allPaths) {
+    if (!p) continue
+    const segs = parseDataSourceToSegs(p)
+    if (segs.length === 0) continue
+    if (segs[0] !== root) continue  // 多根,跳过
+    const d = countBrackets(segs)
+    if (!longestSegs || d > countBrackets(longestSegs)) {
+      longestSegs = segs
+      sourcePath = p
+    }
+  }
+
+  if (!longestSegs) return { expanded: declared, extended: false }
+  const longestDepth = countBrackets(longestSegs)
+  if (longestDepth <= declaredDepth) {
+    return { expanded: declared, extended: false }
+  }
+
+  // 拼回:column path 去掉最后一段(leaf 字段名)
+  const newSegs = longestSegs.slice(0, -1)
+  const lastSeg = newSegs[newSegs.length - 1]
+  if (lastSeg !== '[]') {
+    newSegs.push('[]')  // 该层是对象,需要 '[]' 展开成多行
+  }
+
+  return {
+    expanded: segsToPath(newSegs),
+    extended: true,
+    sourcePath,
+  }
+}
+
 /**
  * ★ 2026-10-16 第十轮:沿 dataSource 路径(如 `ReportItems[].TestRecord[]`)把嵌套数组
  *   摊成 FlatRow[]。语义:
@@ -207,6 +369,8 @@ export function expandDataSource(
   // 用 path[0] 作为根标识符(从 data 取);其余段按顺序走
   const root = segs[0]
   if (!root) return []
+  // data 可能为 undefined(ctx={} 没传 data),按 dataSource 不存在处理
+  if (!data) return []
   const rootVal = data[root]
   if (rootVal === undefined) {
     // data 根里没有这个字段,走老 resolveRows 路径(它会发 DATASOURCE_EMPTY)
@@ -337,7 +501,9 @@ function resolveRows(
   ctx: EvalContext,
   warnings: RenderWarning[],
 ): FlatRow[] {
-  const path = control.dataSource?.trim()
+  const declaredPath = control.dataSource?.trim()
+  let path = declaredPath
+  let autoExpanded = false
   const embedded = embeddedRows(control)
 
   // 「导入数据」场景：模板落地时显式把 dataSource 写成 "__embedded__"，
@@ -354,12 +520,48 @@ function resolveRows(
     return embedded.map((r) => ({ row: r, parentRows: [], parentIndexes: [], path: '__embedded__' }))
   }
 
+  // ★ 第十轮 v2:dataSource 自动展开(由列字段推断最深 `[]` 链)
+  //   老模板 'ReportItems' + 列字段 'ReportItems[].TestRecord[].X' → 自动延展为
+  //   'ReportItems[].TestRecord[]',免去手动改模板
+  // 边界:仅当 ctx.data 存在且 dataSource 根在 data 里时,才走 auto-expand。
+  //   否则走老 embedded 兜底(测试场景常传空 ctx + 内嵌 control.data)。
+  if (path && path !== '__embedded__' && ctx.data) {
+    const declaredSegs = parseDataSourceToSegs(path)
+    const root = declaredSegs[0]
+    if (root && ctx.data[root] !== undefined) {
+      const auto = autoExpandDataSource(path, control)
+      if (auto.extended && auto.expanded !== path) {
+        path = auto.expanded
+        autoExpanded = true
+        warnings.push({
+          code: 'DATASOURCE_AUTO_EXPANDED',
+          message: `表格 dataSource 自动从 "${declaredPath}" 延伸为 "${path}"(由列字段 "${auto.sourcePath}" 推断)`,
+          controlId: control.id,
+        })
+      }
+    }
+  }
+
   if (path) {
     // ★ 第十轮:dataSource 含 `[]` 走 expandDataSource(嵌套数组行扩展)
     if (path.includes('[]')) {
       const flatRows = expandDataSource(path, ctx.data, warnings, control.id)
       if (flatRows.length > 0) return flatRows
-      // expandDataSource 没产出(走不通或非数组),落到下面老逻辑
+      // ★ 第十轮 v2:自动展开走不通(老数据无中间层)→ 退回 declaredPath + 软降级
+      //   例:declaredPath='ReportItems'(3 行),扩展后 'ReportItems[].TestRecord[]'
+      //   走 expandDataSource → 0 行 + DATASOURCE_PATH_BROKEN(老数据无 TestRecord)
+      //   软降级:用 declaredPath 走老 resolveBinding,3 行 + TestRecord 列空
+      if (autoExpanded && declaredPath && declaredPath !== path) {
+        warnings.push({
+          code: 'DATASOURCE_AUTO_FALLBACK',
+          message: `表格自动展开 "${path}" 走不通(老数据无对应中间层),降级回原 dataSource "${declaredPath}"`,
+          controlId: control.id,
+        })
+        path = declaredPath  // 退回老路径
+        // 注意:不 return,继续走下面老 resolveBinding 路径
+      } else {
+        // 展开数据没产出(走不通或非数组),落到下面老逻辑
+      }
     }
 
     const raw = resolveBinding(path, ctx)
@@ -623,10 +825,16 @@ function measureRowHeight(
   measurer: TextMeasurer,
   naturalDims?: Map<string, NaturalCodeDims>,
   warnings?: RenderWarning[],
+  isHeader = false,
 ): number {
   const mode = control.options?.rowHeightMode ?? 'auto'
   if (mode === 'fixed') {
-    return Math.max(MIN_ROW_HEIGHT, control.options?.rowHeight ?? 8)
+    // ★ 2026-10-28 行高压缩：
+    //   表头行 → max(NATURAL_H, rowHeight)：不压缩，保持可读
+    //   数据/统计行 → max(MIN_ROW_HEIGHT_FIXED, rowHeight)：可压缩到 3mm
+    //   行高 < NATURAL_H 时 renderer 通过 compactCellStyle 缩内容，td 不再撑高 tr height。
+    const userH = control.options?.rowHeight ?? 8
+    return Math.max(isHeader ? NATURAL_H : MIN_ROW_HEIGHT_FIXED, userH)
   }
 
   let maxH = 0
@@ -844,7 +1052,7 @@ export function buildTableModel({
     })
     headerRows.push({
       kind: 'header',
-      height: measureRowHeight(built, control, measurer, naturalDims, warnings) * HEADER_ROW_FACTOR,
+      height: measureRowHeight(built, control, measurer, naturalDims, warnings, true) * HEADER_ROW_FACTOR,
       cells: built.cells,
     })
   }

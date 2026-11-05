@@ -8,7 +8,14 @@
     "build": "vite build",
     "build:typecheck": "vue-tsc -b && vite build",
     "preview": "vite preview",
-    "dev:op": "node dev-server.mjs"
+    "dev:op": "node dev-server.mjs",
+    "build:lib:print": "vite build --config vite.config.lib.print.ts",
+    "build:lib:templates": "vite build --config vite.config.lib.templates.ts",
+    "build:lib:matcher": "vite build --config vite.config.lib.matcher.ts",
+    "build:lib:designer": "vite build --config vite.config.lib.designer.ts && node scripts/post-merge-icons.mjs && node scripts/copy-css-to-fronts.mjs && node scripts/copy-esm-to-ifms-openprint.mjs",
+    "build:lib:headless": "vite build --config vite.config.lib.headless.ts",
+    "build:lib:all": "vite build --config vite.config.lib.all.ts",
+    "build:lib": "pnpm build:lib:print && pnpm build:lib:templates && pnpm build:lib:matcher && pnpm build:lib:designer && pnpm build:lib:headless && pnpm build:lib:all"
   },
   "dependencies": {
     "@bwip-js/generic": "^4.11.2",

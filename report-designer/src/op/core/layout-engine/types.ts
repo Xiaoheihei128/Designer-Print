@@ -279,6 +279,9 @@ export type WarningCode =
   | 'LABEL_GRID_DATA_MISSING' // 标签网格 dataSource 不存在或不是数组（回退纯布局平铺）
   | 'LABEL_GRID_DATA_EMPTY' // 标签网格 dataSource 为空数组（回退纯布局平铺）
   | 'LABEL_GRID_TRUNCATED' // 标签网格 maxItems 限制生效,卡片被截断
+  | 'DATASOURCE_AUTO_EXPANDED' // ★ 第十轮 v2:dataSource 被自动延伸(由列字段推断)
+  | 'DATASOURCE_AUTO_FALLBACK' // ★ 第十轮 v2:自动展开走不通(老数据),降级回原 dataSource
+  | 'DATASOURCE_PATH_BROKEN' // ★ 第十轮:dataSource 路径中间层 missing 字段或非数组
 
 export interface RenderWarning {
   code: WarningCode

@@ -20,6 +20,14 @@ tmp/
 vite.config.js
 vite.config.d.ts
 
+# 库模式构建产物与 tsc 生成的 lib 配置(.js/.d.ts 由同名 .ts 编译而来)
+dist-lib-*/
+vite.config.lib.*.js
+vite.config.lib.*.d.ts
+
+# 误存的临时文档(非源码)
+report-designer/src/services/mockData/*.doc
+
 # 渲染复现调试产物(临时输出,不入库)
 repro-out*.html
 

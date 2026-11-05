@@ -1,0 +1,182 @@
+{
+        "inspectionCategories": [
+            {
+                "inspectionCategoryName": "上线检查清单",
+                "inspectionType": 0,
+                "itemResults": [
+                    {
+                        "order": 1,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "文件",
+                        "inspectionItemResult": "[\"1.工单\"]",
+                        "inspectionType": 0
+                    },
+                    {
+                        "order": 2,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "物料",
+                        "inspectionItemResult": "[\"1.主/辅料到位 \"]",
+                        "inspectionType": 0
+                    },
+                    {
+                        "order": 3,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "设备状况",
+                        "inspectionItemResult": "[\"1.校正检验完\"]",
+                        "inspectionType": 0
+                    },
+                    {
+                        "order": 4,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "4.消毒记录",
+                        "inspectionItemResult": "[\"75%酒精\"]",
+                        "inspectionType": 0
+                    },
+                    {
+                        "order": 5,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "过滤网（CCP）",
+                        "inspectionItemResult": "[\"完好\"]",
+                        "inspectionType": 0
+                    },
+                    {
+                        "order": 6,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "喉管消毒",
+                        "inspectionItemResult": "[\"75%酒精浸泡\"]",
+                        "inspectionType": 0
+                    },
+                    {
+                        "order": 7,
+                        "imgUrls": [],
+                        "dateType": "text",
+                        "inspectionItemName": "备注",
+                        "inspectionItemResult": "是",
+                        "inspectionType": 0
+                    },
+                    {
+                        "order": 8,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "首检检验",
+                        "inspectionItemResult": "[\"颜色正确\"]",
+                        "inspectionType": 0
+                    }
+                ],
+                "inspector": null,
+                "inspectionDate": null
+            },
+            {
+                "inspectionCategoryName": "收线检查清单",
+                "inspectionType": 1,
+                "itemResults": [
+                    {
+                        "order": 1,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "文件",
+                        "inspectionItemResult": "[\"清洁保养记录卡\"]",
+                        "inspectionType": 1
+                    },
+                    {
+                        "order": 2,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "制品",
+                        "inspectionItemResult": "[\"清点数量\"]",
+                        "inspectionType": 1
+                    },
+                    {
+                        "order": 3,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "设备清洁",
+                        "inspectionItemResult": "[\"水清洁\"]",
+                        "inspectionType": 1
+                    },
+                    {
+                        "order": 4,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "设备消毒",
+                        "inspectionItemResult": "[\"75%酒精\"]",
+                        "inspectionType": 1
+                    },
+                    {
+                        "order": 5,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "设备再清洁",
+                        "inspectionItemResult": "[\"纯净水冲洗三次\"]",
+                        "inspectionType": 1
+                    },
+                    {
+                        "order": 6,
+                        "imgUrls": [],
+                        "dateType": "array",
+                        "inspectionItemName": "设备待用情况",
+                        "inspectionItemResult": "[\"擦干净待用\"]",
+                        "inspectionType": 1
+                    },
+                    {
+                        "order": 7,
+                        "imgUrls": [],
+                        "dateType": "text",
+                        "inspectionItemName": "电源关闭",
+                        "inspectionItemResult": "是",
+                        "inspectionType": 1
+                    },
+                    {
+                        "order": 8,
+                        "imgUrls": [],
+                        "dateType": "text",
+                        "inspectionItemName": "状态标识",
+                        "inspectionItemResult": "是",
+                        "inspectionType": 1
+                    },
+                    {
+                        "order": 9,
+                        "imgUrls": [],
+                        "dateType": "text",
+                        "inspectionItemName": "过滤网（CCP）",
+                        "inspectionItemResult": "完好",
+                        "inspectionType": 1
+                    }
+                ],
+                "inspector": null,
+                "inspectionDate": null
+            }
+        ],
+        "productionOrderNo": "CMO-20003329",
+        "productionBatchNo": "P200817010",
+        "process": "粉体车间",
+        "productionInspectionType": 1,
+        "productionInspectionTypeName": "收线检查",
+        "orderNumber": "CSC-200165",
+        "productNo": "P101-190660",
+        "product": "洗滌套裝",
+        "previousProductionBatchNumber": "",
+        "productionLine": "1",
+        "machineNumber": "1",
+        "inspectionDate": "2026-09-01 19:05:33",
+        "onlineAttendanceCount": 12,
+        "firstAttendanceCount": 12,
+        "inspector": "旭永测试账号",
+        "endInspector": "旭永测试账号",
+        "endInspection": "2026-09-01 19:05:49",
+        "id": "4078720077124337664",
+        "createdBy": "ZJD",
+        "modifier": "ZJD",
+        "createTime": "2026-09-01 19:05:33",
+        "updateTime": "2026-09-01 19:05:50",
+        "tenantId": "3799306149912641537",
+        "orgCode": "CQC",
+        "creatorName": "旭永测试账号",
+        "modifierName": "旭永测试账号"
+    }

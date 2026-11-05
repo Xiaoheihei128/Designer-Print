@@ -1,0 +1,22 @@
+[
+            {
+                "statusName": "启用",
+                "createTime": null,
+                "updateTime": "2026-07-13 10:02:18",
+                "modifier": "TH01",
+                "createdBy": null,
+                "creatorName": null,
+                "modifierName": "谭浩",
+                "deleted": null,
+                "deletedRemark": null,
+                "id": "202508130001",
+                "code": "X06-055",
+                "name": "防爆打印机",
+                "status": 0,
+                "model": "XYExPPrinter",
+                "ipAddress": "192.168.1.250",
+                "ipPort": 9100,
+                "usePlace": "B车间称量备料室",
+                "remarks": "2"
+            }
+        ]

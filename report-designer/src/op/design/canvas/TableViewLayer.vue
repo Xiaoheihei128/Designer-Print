@@ -206,6 +206,45 @@ watch(
 watch(() => [store.editingCell?.row, store.editingCell?.col], () => void nextTick(syncToolbarPos))
 watch(() => store.canvasTick, () => syncToolbarPos())
 
+/**
+ * ★ 边框高度自适应同步:表格 Fabric 包围盒(= control.height)必须包住实际渲染内容。
+ *   历史 bug 链:
+ *     1) designRowHeights DOM 分支没读 segments 单源,新建表行高塌成 MIN(6mm),
+ *        每行少算 1mm,N 行累积 N×1mm(已修)
+ *     2) auto 模式空 cell 跳过不测量,行高 = MIN 而非自然 1 行高(7.086mm),本 commit 修
+ *     3) fixed 模式 rowHeight < 自然内容时 CSS 会撑高,框仍用 rowHeight → 漂移,本 commit 修
+ *   本 watch 是终极兜底:每次 items 渲染完用内层 <table> 的 getBoundingClientRect().height
+ *   读真实 DOM 高度。必须测内层 table 而非外层 wrapper —— wrapper 自身有 CSS height 限制,
+ *   测它永远 = control.height(自己测自己),触发不了同步;内层 table 受 <tr height> 与
+ *   <table height> 双重约束但不会被外层裁剪(overflow:visible),其 getBoundingClientRect
+ *   返回 CSS 真实渲染高度。actual > 框 + 0.5mm 就 silent 撑高,不缩避免覆盖用户主动 resize。
+ *   silent 路径不进 undo 栈、不标 dirty,语义同「框自动跟随内容」。
+ *   editing 态跳过(frozenHtml 期间 DOM 与模型短暂不一致,等用户退出编辑自然收敛)。
+ */
+watch(
+  items,
+  async (newItems) => {
+    await nextTick()
+    for (const it of newItems) {
+      if (it.id === editingId.value) continue
+      const wrap = wrapperOf(it.id)
+      if (!wrap) continue
+      // ★ 测内层 table 而非 wrapper:wrapper CSS height 把自己限制,getBoundingClientRect
+      //   永远 = control.height,等于自测。内层 table 即使超 wrapper 高度,因
+      //   .op-table-overlay__item { overflow: visible } 也不会被裁,可读真实高度。
+      const table = wrap.querySelector<HTMLElement>('table')
+      const target = table ?? wrap
+      const rect = target.getBoundingClientRect()
+      // rect.height 已含 transform: scale(zoom),还原 mm 要除以 MM_TO_PX * zoom
+      const actualHeightMm = rect.height / (MM_TO_PX * it.zoom)
+      if (actualHeightMm > it.heightMm + 0.5) {
+        store.updateControlSilent(it.id, { height: actualHeightMm })
+      }
+    }
+  },
+  { flush: 'post' },
+)
+
 function enableEditing(id: string): void {
   const wrap = wrapperOf(id)
   if (!wrap) return

@@ -13,13 +13,15 @@ import {
   computeSpanLayout,
   designRowHeights,
   resolveCellStyleFor,
+  NATURAL_H,
+  compactCellStyle,
   type DesignRowKind,
 } from '@op/core/layout-engine/table-cells'
 import { isAggToken, parseAggToken, type AggKind } from '@op/core/layout-engine/aggregate'
 import { hasSummaryRow, summaryLabel } from '@op/core/layout-engine/group-engine'
 import { normalizeColumnWidths } from '@op/core/layout-engine/table-engine'
 import { segmentsToText } from '@op/design/text-segments'
-import { diagonalBackground } from '@op/core/renderer-html/css-generator'
+import { diagonalBackground, mmv } from '@op/core/renderer-html/css-generator'
 
 const PLACEHOLDER = '#9aa0a6'
 
@@ -100,7 +102,27 @@ function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-/** 字段 → 占位符显示：含数组标记（items[].name）直接用路径，避免 {{item.items[].name}} 冗余前缀 */
+/**
+ * tr inline style：固定行高压到 naturalH 以下时追加 CSS 变量下发缩放后的
+ * 字号/行高/内边距（td 经自定义属性继承拿到），rh ≥ NATURAL_H 时零输出（= 旧行为）。
+ * 与 html-renderer.ts 的 rowStyleAttr 同一套取舍，保证画布所见 = 打印所得。
+ */
+function trStyleAttr(rh: number): string {
+  if (rh < NATURAL_H) {
+    const c = compactCellStyle(rh)
+    return (
+      `height:${rh}mm;` +
+      `--op-cell-font:${c.fontPt}pt;` +
+      `--op-cell-lh:${c.lineHeight};` +
+      `--op-cell-pad-y:${mmv(c.padY)};` +
+      `--op-cell-pad-x:${mmv(c.padX)}`
+    )
+  }
+  return `height:${rh}mm`
+}
+
+/**
+ * 字段 → 占位符显示：含数组标记（items[].name）直接用路径，避免 {{item.items[].name}} 冗余前缀 */
 function fieldPlaceholder(field: string): string {
   return field.includes('[]') ? `{{${field}}}` : `{{item.${field}}}`
 }
@@ -253,7 +275,7 @@ export function renderTableGridHtml(control: TableControl): string {
       if (tokens.some((t) => t === 'pageSum' || t === 'pageAvg' || t === 'pageCount')) cls = 'is-subtotal'
       else if (tokens.some((t) => t === 'totalSum' || t === 'totalAvg' || t === 'totalCount' || t === 'pageCap' || t === 'totalCap')) cls = 'is-summary'
     }
-    rows.push(`<tr class="${cls}" style="height:${rh}mm">${cells.join('')}</tr>`)
+    rows.push(`<tr class="${cls}" style="${esc(trStyleAttr(rh))}">${cells.join('')}</tr>`)
   }
 
   // 合计行（options.summaryRow）：不在 control.cells 里，渲染期单独追加虚拟行
@@ -277,7 +299,7 @@ export function renderTableGridHtml(control: TableControl): string {
     }
     const labelCell = `<td style="font-weight:bold;text-align:left">${esc(label)}</td>`
     const summaryCells = cols.map((c, i) => (i === 0 ? labelCell : placeholderCell(c)))
-    rows.push(`<tr class="is-summary" style="height:${dataRowH}mm">${summaryCells.join('')}</tr>`)
+    rows.push(`<tr class="is-summary" style="${esc(trStyleAttr(dataRowH))}">${summaryCells.join('')}</tr>`)
   }
 
   const tableStyle = opts.tableStyle ?? 'none'

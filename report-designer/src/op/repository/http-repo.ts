@@ -14,7 +14,7 @@
 import { HttpClient, HttpError, type HttpOptions } from './http-client'
 import type { TemplateRecord, TemplateRepository, TemplateSummary } from './types'
 import type { AnyControl } from '@op/types/control'
-import type { TemplateData } from '@op/types/template'
+import type { MatchRule, TemplateData } from '@op/types/template'
 
 /** 后端返回的资源元信息（含运行时计算的 permissions，见 §2.6） */
 interface RawPermission {
@@ -40,6 +40,8 @@ interface RawRecord extends RawSummary {
   /** 模板内容（MEDIUMTEXT 字符串）；个别后端可能用 spec 字段名，两者兼容 */
   content?: string
   spec?: string
+  /** 匹配规则 JSON 字符串（与 content 平级的独立列） */
+  matchRules?: string
   /** 若后端直接返回对象（未序列化为字符串）时的兜底 */
   data?: TemplateData<AnyControl>
 }
@@ -53,6 +55,17 @@ function parseData(raw: RawRecord): TemplateData<AnyControl> {
   throw new Error(`模板 ${raw.id} 缺少 content 字段`)
 }
 
+/** 兜底解析 matchRules JSON 字符串，失败/缺失返回 [] */
+function parseMatchRules(raw: string | null | undefined): MatchRule[] {
+  if (!raw) return []
+  try {
+    const arr = JSON.parse(raw)
+    return Array.isArray(arr) ? (arr as MatchRule[]) : []
+  } catch {
+    return []
+  }
+}
+
 function mapSummary(r: RawSummary): TemplateSummary {
   return {
     id: r.id,
@@ -64,13 +77,18 @@ function mapSummary(r: RawSummary): TemplateSummary {
 }
 
 function mapRecord(r: RawRecord): TemplateRecord {
+  const data = parseData(r)
+  const matchRules = data.matchRules ?? parseMatchRules(r.matchRules)
+  // 同步回 data，方便业务层只读 data.matchRules
+  if (!data.matchRules && matchRules.length > 0) data.matchRules = matchRules
   return {
     id: r.id,
     name: r.name,
     editable: r.permissions?.editable ?? true,
     deletable: r.permissions?.deletable ?? true,
     updatedAt: r.updatedAt,
-    data: parseData(r),
+    data,
+    matchRules,
   }
 }
 
@@ -96,6 +114,8 @@ export function createHttpRepository(opts: HttpOptions): TemplateRepository {
           name: record.name,
           // 仅存模板内容；visibility 等后端可按默认策略处理
           content: JSON.stringify(record.data),
+          // 匹配规则 JSON 字符串（与 content 平级独立列；data 内同时携带便于本地编辑）
+          matchRules: JSON.stringify(record.data?.matchRules ?? record.matchRules ?? []),
         }),
       })
       if (!r) throw new HttpError('创建模板失败：后端未返回数据', { status: 201 })
@@ -106,6 +126,11 @@ export function createHttpRepository(opts: HttpOptions): TemplateRepository {
       const body: Record<string, unknown> = {}
       if (record.name !== undefined) body.name = record.name
       if (record.data !== undefined) body.content = JSON.stringify(record.data)
+      // 优先取 record.matchRules（顶层），兜底从 data.matchRules 取，最后 []
+      const rules = record.matchRules ?? record.data?.matchRules ?? []
+      if (record.matchRules !== undefined || record.data?.matchRules !== undefined) {
+        body.matchRules = JSON.stringify(rules)
+      }
       const r = await client.json<RawRecord>(`${BASE}/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: JSON.stringify(body),
@@ -119,3 +144,19 @@ export function createHttpRepository(opts: HttpOptions): TemplateRepository {
     },
   }
 }
+
+// 转发：UMC PrintTemplate 适配（PascalCase + iany 三头鉴权）。
+// 同一 TemplateRepository 接口，可与本工厂互换使用。
+export {
+  createUMCRepository,
+  UMCError,
+  type UMCRepositoryOptions,
+} from './http-repo-umc'
+
+// 转发：UMC PrintDataSource 适配（PascalCase + iany 三头鉴权，只读）。
+// 同一 DataSourceRepository 接口，可与本工厂互换使用。
+export {
+  createUMCDataSourceRepository,
+  UMCDataSourceError,
+  type UMCDataSourceOptions,
+} from './datasource-umc'

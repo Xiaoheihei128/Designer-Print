@@ -47,8 +47,16 @@ const previewRows = computed<Array<{ index: number; cells: string[] }>>(() => {
   return out
 })
 
+/** 本文件是否「只有表头字段、没有明细行」（单实体单据，如秤具标识卡） */
+const headerOnly = computed(() => parsed.value?.detailKey === null)
+
 const stats = computed(() => {
   if (!parsed.value) return ''
+  if (headerOnly.value) {
+    // 别报「0 行」—— 那会让用户以为文件是空的。直说没有明细行、字段挂在哪个命名空间下。
+    const prefix = parsed.value.columnBinding.pathPrefix
+    return `无明细行 · ${columns.value.length} 个表头字段（字段路径前缀 ${prefix}）`
+  }
   const totalRows = parsed.value.rows.length - deletedRows.value.size
   return `${columns.value.length} 列 · ${totalRows} 行${
     deletedRows.value.size ? `（已删 ${deletedRows.value.size} 行）` : ''
@@ -106,7 +114,7 @@ function confirmImport(): void {
   if (!parsed.value) return
   const cols = columns.value
   if (cols.length === 0) {
-    message.error('至少保留一列')
+    message.error(headerOnly.value ? '至少保留一个表头字段' : '至少保留一列')
     return
   }
   const records = parsed.value.rows
@@ -117,7 +125,9 @@ function confirmImport(): void {
       for (const c of cols) o[c.key] = row[c.key] ?? ''
       return o
     })
-  if (records.length === 0) {
+  // 无明细行是合法形态（单实体单据），不能拿 rows.length 去卡。
+  // 只有「本来有明细、却被用户删光了」才算错误。
+  if (records.length === 0 && !headerOnly.value) {
     message.error('保留 0 行,无法导入')
     return
   }
@@ -126,9 +136,13 @@ function confirmImport(): void {
     records,
     envelope: parsed.value.envelope,
     sourceName: sourceName.value,
+    // ★ 2026-10-21:必须透传,否则 store 里拿不到真实前缀,列改名会静默失效
+    columnBinding: parsed.value.columnBinding,
   })
   message.success(
-    `已导入 ${records.length} 行到字段树(${fieldCount} 个字段),请从左侧数据源树拖字段到模板`,
+    headerOnly.value
+      ? `已导入 ${fieldCount} 个表头字段到字段树(无明细行),字段路径形如 ${parsed.value.columnBinding.pathPrefix}xxx`
+      : `已导入 ${records.length} 行到字段树(${fieldCount} 个字段),请从左侧数据源树拖字段到模板`,
   )
   close()
 }
@@ -190,9 +204,13 @@ function close(): void {
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
             <NText depth="2" class="text-12px">
-              数据预览（表头悬浮显示 × 可删除该列；勾选行可删除；仅渲染前 {{ PREVIEW_ROWS }} 行，其余行仍会完整导入）
+              {{
+                headerOnly
+                  ? '表头字段（悬浮 × 可删除该字段；标题可改名，改名会作为字段树里的显示名）'
+                  : `数据预览（表头悬浮显示 × 可删除该列；勾选行可删除；仅渲染前 ${PREVIEW_ROWS} 行，其余行仍会完整导入）`
+              }}
             </NText>
-            <div class="flex gap-2">
+            <div v-if="!headerOnly" class="flex gap-2">
               <NButton size="tiny" tertiary @click="setAllRows(true)">保留全部行</NButton>
               <NButton size="tiny" tertiary @click="setAllRows(false)">删除全部行</NButton>
             </div>
@@ -201,7 +219,7 @@ function close(): void {
             <table class="import-preview-table">
               <thead>
                 <tr>
-                  <th class="row-check-col"></th>
+                  <th v-if="!headerOnly" class="row-check-col"></th>
                   <th v-for="c in columns" :key="c.key" class="col-th">
                     <input
                       class="th-title-input"
@@ -222,7 +240,7 @@ function close(): void {
               </thead>
               <tbody>
                 <tr v-for="row in previewRows" :key="row.index">
-                  <td class="row-check-col">
+                  <td v-if="!headerOnly" class="row-check-col">
                     <NCheckbox
                       :checked="!deletedRows.has(row.index)"
                       @update:checked="(v: boolean) => toggleRow(row.index, v)"
@@ -231,8 +249,15 @@ function close(): void {
                   <td v-for="(cell, ci) in row.cells" :key="ci" :title="cell">{{ cell }}</td>
                 </tr>
                 <tr v-if="previewRows.length === 0">
-                  <td :colspan="columns.length + 1" class="text-center op-60 text-12px py-3">
-                    没有可显示的行（可能已全部删除）
+                  <td
+                    :colspan="columns.length + (headerOnly ? 0 : 1)"
+                    class="text-center op-60 text-12px py-3"
+                  >
+                    {{
+                      headerOnly
+                        ? `本文件无明细行，以上 ${columns.length} 个字段全部来自表头，可直接拖到文本/图片/条码控件上`
+                        : '没有可显示的行（可能已全部删除）'
+                    }}
                   </td>
                 </tr>
               </tbody>

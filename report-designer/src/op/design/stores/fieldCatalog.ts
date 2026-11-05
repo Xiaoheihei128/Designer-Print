@@ -19,6 +19,7 @@ import { getBackendConfig, isBackendConfigured } from '@op/config/backend'
 import { isErpConfigured, loadDataSourcePersisted, saveDataSourcePersisted, type DataSourceKind } from '@op/config/data-source'
 import { introspectJson, type IntrospectOptions } from '@op/repository/introspect-json'
 import { useBusinessDataStore } from './businessData'
+import { useImportHistoryStore } from './importHistory'
 
 const CACHE_TTL = 10 * 60 * 1000 // 10 分钟
 
@@ -123,7 +124,12 @@ export const useFieldCatalogStore = defineStore('fieldCatalog', () => {
   ): number {
     const explicitId = options.sourceId != null
     const targetId = explicitId ? options.sourceId! : activeSourceId.value
-    const existing = activeFields.value
+    // ⚠ 2026-10-21 修:原来读 `activeFields.value`,而 activeSourceId 要到函数末尾
+    //   (explicitId 分支)才切过来 —— 于是这里读到的是**上一个数据源**的字段,
+    //   `existing.length > 0` 恒真,本次调用方传进来的 options.existingFields
+    //   (弹窗里改的列标题)被整批吞掉。表现:第一次导入改名有效,第二次开始全部失效,
+    //   而且不报任何错。改成按 targetId 精确查,新 sourceId 查不到 → [] → 走传入值。
+    const existing = _injectedFields.value.get(targetId) ?? []
     const { meta, fields } = introspectJson(json, {
       ...options,
       sourceId: targetId,
@@ -218,6 +224,18 @@ export const useFieldCatalogStore = defineStore('fieldCatalog', () => {
   function selectSource(id: string): void {
     activeSourceId.value = id
     void loadFields(id)
+    // ★ 同步喂业务数据：切到 imported source 时,如果 history 里还有 envelope,
+    //   自动 setFromMatcher 让字段树和业务数据前缀对齐(避免全部标 ⚠)。
+    //   普通 source 不动 businessData —— 由 onMounted 处的 buildFromCatalog / db 选表
+    //   路径各自负责。
+    if (_injectedMeta.value.has(id)) {
+      const hist = useImportHistoryStore()
+      const item = hist.getById(id)
+      if (item) {
+        const biz = useBusinessDataStore()
+        biz.setFromMatcher(item.envelope)
+      }
+    }
   }
 
   /** 用户手动刷新：强制重新拉取当前激活数据源的字段 */
@@ -242,8 +260,38 @@ export const useFieldCatalogStore = defineStore('fieldCatalog', () => {
     if (activeSourceId.value) await loadFields(activeSourceId.value)
   }
 
-  /** 初始化：按当前仓库载入 sources + fields（canvas 挂载时调用） */
+  /**
+   * 启动时从 importHistory 把缓存的 envelope 重新注入字段目录。
+   * - 每个历史项都用 injectFromJson 重建(meta + fields 都进 _injectedMeta / _injectedFields)
+   * - 不动 activeSourceId(由上层组件决定切不切到上次激活的 source)
+   * - 失败项静默跳过(localStorage 里 envelope 损坏)
+   * - 如果当前 activeSourceId 命中某条历史项,自动用它的 envelope 喂 businessData
+   *   (与 selectSource 的兜底对称,保证字段树和业务数据始终对齐)
+   */
+  function restoreInjections(): void {
+    const history = useImportHistoryStore()
+    for (const item of history.items) {
+      try {
+        injectFromJson(item.envelope, {
+          sourceId: item.sourceId,
+          sourceName: item.sourceName,
+        })
+      } catch (e) {
+        console.warn('[fieldCatalog] restoreInjections 跳过损坏项:', item.sourceId, e)
+      }
+    }
+    // ★ 启动兜底:如果当前 activeSourceId 命中某条 imported 历史,
+    //   把 envelope 喂给 businessData 让字段树 / 表格数据源路径对齐
+    const hit = history.getById(activeSourceId.value)
+    if (hit) {
+      const biz = useBusinessDataStore()
+      biz.setFromMatcher(hit.envelope)
+    }
+  }
+
+  /** 初始化：恢复历史注入 + 按当前仓库载入 sources + fields（canvas 挂载时调用） */
   async function init(): Promise<void> {
+    restoreInjections()
     await loadSources()
     if (activeSourceId.value) await loadFields(activeSourceId.value)
   }
@@ -268,6 +316,7 @@ export const useFieldCatalogStore = defineStore('fieldCatalog', () => {
     selectProvider,
     injectFromJson,
     clearInjection,
+    restoreInjections,
     init,
   }
 })

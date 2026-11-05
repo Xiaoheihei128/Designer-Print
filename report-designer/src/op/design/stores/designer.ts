@@ -18,7 +18,7 @@ import type {
   TextControl,
   ZoneControl,
 } from '@op/types/control'
-import type { GridConfig, PageSetup, TemplateData, WatermarkConfig } from '@op/types/template'
+import type { GridConfig, MatchRule, PageSetup, TemplateData, WatermarkConfig } from '@op/types/template'
 import { CanvasDesigner, type ViewportState } from '@op/design/canvas/CanvasDesigner'
 import { createLocalRepository } from '@op/repository/local-repo'
 import type { TemplateRepository } from '@op/repository/types'
@@ -27,10 +27,23 @@ import { genId } from '@op/utils/id'
 import { useHistoryStore } from './history'
 import { useFieldCatalogStore } from './fieldCatalog'
 import { useBusinessDataStore } from './businessData'
+import { useImportHistoryStore } from './importHistory'
 import type { FieldDef } from '@op/types/datasource'
-import { type ImportColumn } from '@op/design/utils/data-import'
+import {
+  type ColumnBinding,
+  type ImportColumn,
+  hasEnvelopeContent,
+} from '@op/design/utils/data-import'
 import { useUiStore } from './ui'
-import { syncTableHeight, patchCell, ensureCells } from '@op/core/layout-engine/table-cells'
+import {
+  syncTableHeight,
+  patchCell,
+  ensureCells,
+  buildDesignGrid,
+  isDataTable,
+  NATURAL_H,
+  MIN_ROW_HEIGHT_FIXED,
+} from '@op/core/layout-engine/table-cells'
 import { migrateQrDisplay } from '@op/core/layout-engine/qr-scale'
 
 /** 水印默认配置（开启后居中单个、45°、浅灰） */
@@ -67,6 +80,11 @@ export const useDesignerStore = defineStore('designer', () => {
   const selectedIds = ref<string[]>([])
   const dirty = ref(false)
   const lastSavedAt = ref<string | null>(null)
+  /**
+   * 模板匹配规则(随模板持久化)。编辑入口在 TemplateModal 的"规则"按钮;
+   * 渲染时由 usePrintRender 读取以做自动选模板;此处只持有当前画布对应的规则。
+   */
+  const matchRules = ref<MatchRule[]>([])
 
   /** 手动分页下限：物理页数至少为 N（0 = 完全由内容推导；随模板持久化） */
   const minPages = ref(0)
@@ -304,9 +322,32 @@ export const useDesignerStore = defineStore('designer', () => {
       },
       onObjectModified: (newControl) => {
         const old = findControl(newControl.id)
-        replaceControl(newControl)
+        let next = newControl
+        // ★ 2026-10-28 行高压缩：fixed 模式数据表拖上下边框 → 从拖拽后高度反推
+        //   rowHeight（表头/静态尾行保持 NATURAL_H 不压缩，余下均分给数据行），
+        //   再 syncTableHeight 让控件高度 = 各行高之和（所见即所得）。
+        //   旧逻辑只 replaceControl：拖小被 silent watch 撑回 sum(naturalH)，拖大则
+        //   rowHeight 不变 → 高度反推无意义。布局网格 / auto 模式保持现状。
+        const tc = next as TableControl
+        if (
+          tc.type === 'table' &&
+          isDataTable(tc) &&
+          tc.options?.rowHeightMode === 'fixed' &&
+          tc.height
+        ) {
+          const grid = buildDesignGrid(tc)
+          const headerStatic = grid.headerRows + grid.staticRows
+          const dataRows = grid.rowCount - headerStatic
+          if (dataRows > 0) {
+            const userH = (tc.height - headerStatic * NATURAL_H) / dataRows
+            const rowHeight = Math.max(MIN_ROW_HEIGHT_FIXED, userH)
+            tc.options = { ...tc.options, rowHeight }
+            next = syncTableHeight(tc)
+          }
+        }
+        replaceControl(next)
         // 页眉/页脚拖拽改高后，正文区起点平移 → 重放正文控件
-        if (newControl.type === 'zone') reflowBody()
+        if (next.type === 'zone') reflowBody()
         if (old) {
           const history = useHistoryStore()
           history.push({
@@ -315,10 +356,10 @@ export const useDesignerStore = defineStore('designer', () => {
               designer.value?.updateControl(old)
             },
             redo: () => {
-              replaceControl(newControl)
-              designer.value?.updateControl(newControl)
+              replaceControl(next)
+              designer.value?.updateControl(next)
             },
-            description: `移动/缩放 ${newControl.type}`,
+            description: `移动/缩放 ${next.type}`,
           })
         }
         dirty.value = true
@@ -503,10 +544,16 @@ export const useDesignerStore = defineStore('designer', () => {
     records: Array<Record<string, unknown>>
     envelope: Record<string, unknown>
     sourceName?: string
+    /** 列归属(前缀)。2026-10-21 新增:以前这里写死 'ReportItems[].',导致明细数组
+     *  真叫 dataSource / listData 的文件列改名全部静默失效(实测命中 0/29、0/54)。 */
+    columnBinding?: ColumnBinding
   }): { sourceId: string; fieldCount: number; recordCount: number } {
     const records = payload.records
-    if (records.length === 0) {
-      throw new Error('没有可导入的数据行(可能全部被删除)')
+    // ★ 2026-10-21:rows 为空不再等于「没东西可导入」。
+    //   {Header:{...}} 这种单实体单据(秤具标识卡)本来就没有明细行,判据必须是
+    //   「rows 空 且 envelope 里也没有可内省的字段」。后者才是真的删光了。
+    if (records.length === 0 && !hasEnvelopeContent(payload.envelope)) {
+      throw new Error('没有可导入的数据行(可能全部被删除),且信封里也没有可内省的字段')
     }
     if (!payload.envelope || typeof payload.envelope !== 'object') {
       throw new Error('envelope 缺失,无法推导字段目录')
@@ -521,16 +568,23 @@ export const useDesignerStore = defineStore('designer', () => {
     const displayName =
       payload.sourceName?.replace(/\.[^.]+$/, '').trim() || '导入数据'
 
-    // 2) 列改名 → 透传为 label: 把 `{ReportItems[].<key>: label}` 当作 existingFields
+    // 2) 列改名 → 透传为 label: 把 `{<pathPrefix><key>: label}` 当作 existingFields
     //    喂给 introspectJson,标注优先,新字段也能拿到 title 改名
-    //    Header/Footer 等非数组表不在弹窗 rename UI 里,沿用 introspectJson 默认(label = key)
+    //    ⚠ 前缀必须来自 payload.columnBinding(= 文件里明细数组的真实键名),
+    //      不能写死 'ReportItems[].' —— introspect-json 用的是真实 topKey
+    //      (introspect-json.ts: `${topKey}[].`),写死会让两边命名空间错开、
+    //      existingByPath 查不中 → label 静默回落成 key,改名无声失败。
+    const binding: ColumnBinding = payload.columnBinding ?? {
+      tableId: 'ReportItems',
+      pathPrefix: 'ReportItems[].',
+    }
     const existingFields: FieldDef[] = payload.columns
       .filter((c) => c.key)
       .map<FieldDef>((c) => ({
-        path: `ReportItems[].${c.key}`,
+        path: `${binding.pathPrefix}${c.key}`,
         label: c.title?.trim() || c.key,
         type: 'string',
-        tableId: 'ReportItems',
+        tableId: binding.tableId,
         group: '字段',
         sort: 0,
       }))
@@ -544,6 +598,19 @@ export const useDesignerStore = defineStore('designer', () => {
 
     // 4) 业务数据同步:同一份 envelope,渲染时 resolveBinding 走 ReportItems[].xxx / Header.xxx
     biz.setFromMatcher(payload.envelope)
+
+    // 5) 写入本地导入历史(localStorage LRU 20)
+    //    - 让用户切换其他数据源后,还能在 dropdown 切回这份
+    //    - 刷新页面后由 fieldCatalog.init() 调 importHistory.restoreInjections() 重建字段目录
+    //    - 不阻塞主流程:localStorage 写入失败只 console.warn
+    useImportHistoryStore().add({
+      sourceId,
+      sourceName: displayName,
+      envelope: payload.envelope,
+      fieldCount,
+      recordCount: records.length,
+      importedAt: Date.now(),
+    })
 
     return { sourceId, fieldCount, recordCount: records.length }
   }
@@ -1014,6 +1081,7 @@ export const useDesignerStore = defineStore('designer', () => {
         page: { ...pageSetup.value, minPages: minPages.value || undefined },
         sections,
       },
+      matchRules: matchRules.value.map((r) => ({ ...r })),
     }
   }
 
@@ -1101,6 +1169,7 @@ export const useDesignerStore = defineStore('designer', () => {
     minPages.value = 0
     pageCount.value = 1
     activePage.value = 0
+    matchRules.value = []
     designer.value?.clearControls()
     designer.value?.setGridVisible(false)
     designer.value?.setGridSize(DEFAULT_GRID.sizeMm)
@@ -1156,6 +1225,7 @@ export const useDesignerStore = defineStore('designer', () => {
         await repository.value.update(currentTemplateId.value, {
           name: templateName.value,
           data: template,
+          matchRules: matchRules.value.map((r) => ({ ...r })),
         })
       } else {
         const record = await repository.value.create({
@@ -1163,6 +1233,7 @@ export const useDesignerStore = defineStore('designer', () => {
           editable: true,
           deletable: true,
           data: template,
+          matchRules: matchRules.value.map((r) => ({ ...r })),
         })
         currentTemplateId.value = record.id
       }
@@ -1174,7 +1245,12 @@ export const useDesignerStore = defineStore('designer', () => {
   }
 
   /** 加载模板到画布（启动恢复 / 打开模板共用） */
-  function loadTemplate(record: { id: string; name: string; data: TemplateData<AnyControl> }): void {
+  function loadTemplate(record: {
+    id: string
+    name: string
+    data: TemplateData<AnyControl>
+    matchRules?: MatchRule[]
+  }): void {
     const d = designer.value
     if (!d) return
     assertTemplate(record.data)
@@ -1183,6 +1259,12 @@ export const useDesignerStore = defineStore('designer', () => {
 
     currentTemplateId.value = record.id
     templateName.value = record.name
+    // 匹配规则：优先顶层 record.matchRules,兜底 data.matchRules,再兜底 []
+    matchRules.value = (
+      record.matchRules ??
+      record.data.matchRules ??
+      []
+    ).map((r) => ({ ...r }))
     // 保留默认背景/水印，旧模板缺字段时自动回退
     pageSetup.value = {
       ...DEFAULT_PAGE,
@@ -1312,6 +1394,15 @@ export const useDesignerStore = defineStore('designer', () => {
     minPages,
     pageCount,
     activePage,
+    matchRules,
+    /**
+     * 替换整组匹配规则（TemplateModal 的"规则"对话框保存时调用）。
+     * 自动标 dirty 让顶栏变 "未保存",与控件编辑同等待遇。
+     */
+    setMatchRules(rules: MatchRule[]): void {
+      matchRules.value = rules.map((r) => ({ ...r }))
+      dirty.value = true
+    },
     setMinPages,
     addPage,
     removePage,

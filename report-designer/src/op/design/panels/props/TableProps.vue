@@ -680,13 +680,16 @@ function patchGroupBy(v: string | null): void {
         size="small"
         button-placement="both"
         :value="control.options?.rowHeight ?? 8"
-        :min="6"
+        :min="3"
         :precision="1"
         @update:value="patchOptions({ rowHeight: $event ?? 8 })"
       />
+      <span class="text-12px text-gray-500" style="margin-left: 8px">
+        低于 7.1mm 时自动缩小字号/行高/内边距（表头不压缩）
+      </span>
     </div>
     <div class="props-tip">
-      自动：每行高度按实际内容自适应（单行 ≈ 6.7mm）；固定：所有行统一为指定高度，改后画布包围盒自动跟随。
+      自动：每行高度按实际内容自适应（单行 ≈ 6.7mm）；固定：所有行统一为指定高度（下限 3mm），改后画布包围盒自动跟随。
     </div>
   </div>
 

@@ -261,3 +261,355 @@ describe('Table dataSource 嵌套数组行扩展(第十轮)', () => {
     expect(dataRows.length).toBe(0)
   })
 })
+
+/* ========== 2026-10-16 第十轮 v2:dataSource 自动展开(由列字段推断) ========== */
+
+describe('Table dataSource 自动展开(第十轮 v2)', () => {
+  const measurer = createCjkMeasurer()
+
+  /**
+   * 构造「项目 + 子项」数据(同前)
+   */
+  function makeNestedData(items: number, children: number[]): Record<string, unknown> {
+    return {
+      Header: { ReportNo: 'RM-2026-00123', ReportDate: '2026-08-12' },
+      ReportItems: Array.from({ length: items }, (_, i) => ({
+        AnalysisItem: ['外观', '香气', '含量'][i % 3] ?? `项目${i + 1}`,
+        TestStandard: '符合规定',
+        TestRecord: Array.from({ length: children[i] ?? 0 }, (_, j) => ({
+          RecordNo: `R${String(i + 1).padStart(2, '0')}${String(j + 1).padStart(2, '0')}`,
+          Operator: ['张三', '李四', '王五'][j % 3] ?? `op${j + 1}`,
+          ReportDate: `2026-08-10 09:${20 + i * 10 + j}:00`,
+        })),
+      })),
+    }
+  }
+
+  /**
+   * ★ 老模板风格:dataSource 只写单层('ReportItems'),列字段写完整路径
+   *   (含前缀 ReportItems[].TestRecord[].X)。
+   *   v9 行为:挤一行逗号 join
+   *   v10 v2 行为:引擎自动延伸 dataSource 为 'ReportItems[].TestRecord[]',8 行展开
+   */
+  function makeLegacyTemplate(): TemplateData<AnyControl> {
+    const table: TableControl = {
+      id: 'tbl',
+      type: 'table',
+      left: 10,
+      top: 10,
+      width: 120,
+      height: 50,
+      // ★ 老模板只写单层
+      dataSource: 'ReportItems',
+      columns: [
+        // ★ 列字段含更深链(同根)
+        { field: 'ReportItems[].AnalysisItem', title: '项目', width: 40, align: 'left' },
+        { field: 'ReportItems[].TestRecord[].ReportDate', title: '时间', width: 50, align: 'center' },
+        { field: 'ReportItems[].TestRecord[].RecordNo', title: '记录号', width: 30, align: 'center' },
+      ],
+      options: { repeatHeader: true, pageRows: 'auto' },
+      printable: true,
+    } as unknown as TableControl
+    return {
+      version: '1.0',
+      document: {
+        type: 'report',
+        page: {
+          width: 210,
+          height: 297,
+          unit: 'mm',
+          orientation: 'portrait',
+          margin: { top: 10, right: 10, bottom: 10, left: 10 },
+        },
+        sections: [
+          { type: 'body', components: [table] },
+        ],
+      },
+    }
+  }
+
+  it('老模板 dataSource=ReportItems + 列字段=ReportItems[].TestRecord[].X → 自动延伸 8 行', async () => {
+    const res = await render({
+      template: makeLegacyTemplate(),
+      data: makeNestedData(3, [3, 2, 3]),
+      layout: { measurer },
+    })
+
+    // ★ 自动展开,8 行(3+2+3)
+    const dataRows = res.html.match(/<tr class="is-data"/g) ?? []
+    expect(dataRows.length).toBe(8)
+    // ★ 应有 DATASOURCE_AUTO_EXPANDED 警告
+    const expandWarn = res.warnings.find((w) => w.code === 'DATASOURCE_AUTO_EXPANDED')
+    expect(expandWarn, `应触发 DATASOURCE_AUTO_EXPANDED,实际: ${JSON.stringify(res.warnings)}`).toBeDefined()
+    expect(expandWarn?.message).toContain('ReportItems')
+    expect(expandWarn?.message).toContain('TestRecord')
+    // 父级 sticky:第一行 AnalysisItem=外观
+    const allRows = res.html.match(/<tr class="is-data"[\s\S]*?<\/tr>/g) ?? []
+    expect(allRows[0]).toContain('外观')
+    expect(allRows[0]).toContain('R0101') // 本行 specific
+    expect(allRows[2]).toContain('外观') // sticky 重复
+    expect(allRows[3]).toContain('香气') // 第 2 个 ReportItem
+  })
+
+  it('老模板 + 老数据(无 TestRecord 字段)→ 降级到 3 行(根数组),TestRecord 列空', async () => {
+    // ★ 关键:不破坏老数据,自动延伸找不到更深层 → 退回到原 dataSource
+    const oldData = {
+      Header: { ReportNo: 'OLD-001' },
+      ReportItems: [
+        { AnalysisItem: '外观', TestStandard: '符合规定' },
+        { AnalysisItem: '粘度', TestStandard: '12000~15000' },
+        { AnalysisItem: '固含量', TestStandard: '≥98%' },
+      ],
+    }
+    const res = await render({
+      template: makeLegacyTemplate(),
+      data: oldData,
+      layout: { measurer },
+    })
+
+    // ★ 仍出 3 行(老模板不破坏),TestRecord 列因为数据里没字段 → 空
+    const dataRows = res.html.match(/<tr class="is-data"/g) ?? []
+    expect(dataRows.length).toBe(3)
+    // 父级字段正常
+    const allRows = res.html.match(/<tr class="is-data"[\s\S]*?<\/tr>/g) ?? []
+    expect(allRows[0]).toContain('外观')
+    // 应有 DATASOURCE_AUTO_EXPANDED 警告(尝试延伸但老数据无 TestRecord)
+    // + DATASOURCE_PATH_BROKEN 警告(中间层 missing)
+    const expandWarn = res.warnings.find((w) => w.code === 'DATASOURCE_AUTO_EXPANDED')
+    expect(expandWarn).toBeDefined()
+  })
+
+  it('单层 dataSource + 单层列字段 → 不延伸,保持原 dataSource', async () => {
+    // ★ 列字段都是 'X'(无更深链)→ 不触发 auto-expand
+    const table: TableControl = {
+      id: 'tbl',
+      type: 'table',
+      left: 10,
+      top: 10,
+      width: 100,
+      height: 50,
+      dataSource: 'ReportItems',
+      columns: [
+        { field: 'AnalysisItem', title: '项目', width: 50 },
+        { field: 'TestStandard', title: '标准', width: 50 },
+      ],
+      options: { repeatHeader: true },
+      printable: true,
+    } as unknown as TableControl
+    const res = await render({
+      template: {
+        version: '1.0',
+        document: {
+          type: 'report',
+          page: { width: 210, height: 297, unit: 'mm', orientation: 'portrait', margin: { top: 10, right: 10, bottom: 10, left: 10 } },
+          sections: [{ type: 'body', components: [table] }],
+        },
+      },
+      data: {
+        ReportItems: [
+          { AnalysisItem: '外观', TestStandard: '符合规定' },
+          { AnalysisItem: '粘度', TestStandard: '12000~15000' },
+        ],
+      },
+      layout: { measurer },
+    })
+
+    const dataRows = res.html.match(/<tr class="is-data"/g) ?? []
+    expect(dataRows.length).toBe(2)
+    // 不应有 DATASOURCE_AUTO_EXPANDED 警告(没更深链)
+    const expandWarn = res.warnings.find((w) => w.code === 'DATASOURCE_AUTO_EXPANDED')
+    expect(expandWarn).toBeUndefined()
+  })
+
+  it('多根混排 → 该列不参与 max depth,只延伸同根的更深链', async () => {
+    // dataSource=ReportItems,列 1 同根(更深),列 2 不同根(Header.X)
+    // → 列 1 触发延伸,列 2 不参与
+    const table: TableControl = {
+      id: 'tbl',
+      type: 'table',
+      left: 10,
+      top: 10,
+      width: 120,
+      height: 50,
+      dataSource: 'ReportItems',
+      columns: [
+        { field: 'ReportItems[].TestRecord[].RecordNo', title: '记录号', width: 50 },
+        { field: 'Header.ReportNo', title: '报告号', width: 50 },
+      ],
+      options: { repeatHeader: true },
+      printable: true,
+    } as unknown as TableControl
+    const res = await render({
+      template: {
+        version: '1.0',
+        document: {
+          type: 'report',
+          page: { width: 210, height: 297, unit: 'mm', orientation: 'portrait', margin: { top: 10, right: 10, bottom: 10, left: 10 } },
+          sections: [{ type: 'body', components: [table] }],
+        },
+      },
+      data: {
+        Header: { ReportNo: 'RM-001' },
+        ReportItems: [
+          { TestRecord: [{ RecordNo: 'R0101' }, { RecordNo: 'R0102' }] },
+          { TestRecord: [{ RecordNo: 'R0201' }] },
+        ],
+      },
+      layout: { measurer },
+    })
+
+    // ★ 因 RecordNo 列触发延伸,展开成 3 行(2+1)
+    const dataRows = res.html.match(/<tr class="is-data"/g) ?? []
+    expect(dataRows.length).toBe(3)
+    // DATASOURCE_AUTO_EXPANDED 应有,推断源是 RecordNo 列(同根)
+    const expandWarn = res.warnings.find((w) => w.code === 'DATASOURCE_AUTO_EXPANDED')
+    expect(expandWarn).toBeDefined()
+    expect(expandWarn?.message).toContain('RecordNo')
+  })
+})
+
+/* ========== 2026-10-16 第十轮 v3:用真实 taowa.json 数据源走端到端 ========== */
+// 用户实际场景:数据来自 src/services/mockData/taowa.json
+//  ReportItems[].TestRecord[] 嵌套数组,3 + 2 + 3 = 8 行
+//  父级字段 AnalysisItem / TestStandard / FinalVal / InspectionResultName 要 sticky 重复
+//  本行字段 RecordNo / Operator / EnvTemp / EnvHumidity 按 leaf 取值
+
+import taowa from '@/services/mockData/taowa.json'
+
+describe('Table dataSource 真实 taowa.json 端到端(第十轮 v3)', () => {
+  const measurer = createCjkMeasurer()
+
+  function makeTaowaTemplate(dataSource: string): TemplateData<AnyControl> {
+    const table: TableControl = {
+      id: 'tbl',
+      type: 'table',
+      left: 10,
+      top: 10,
+      width: 170,
+      height: 50,
+      dataSource,
+      columns: [
+        // 父级 sticky(从 ReportItem 取)
+        { field: 'ReportItems[].AnalysisItem', title: '项目', width: 30, align: 'left' },
+        { field: 'ReportItems[].TestStandard', title: '标准', width: 40, align: 'left' },
+        { field: 'ReportItems[].FinalVal', title: '结果', width: 30, align: 'left' },
+        // 本行 specific leaf
+        { field: 'RecordNo', title: '记录号', width: 25, align: 'center' },
+        { field: 'Operator', title: '操作员', width: 25, align: 'center' },
+        { field: 'EnvTemp', title: '温度', width: 20, align: 'center' },
+      ],
+      options: { repeatHeader: true, pageRows: 'auto' },
+      printable: true,
+    } as unknown as TableControl
+    return {
+      version: '1.0',
+      document: {
+        type: 'report',
+        page: {
+          width: 210,
+          height: 297,
+          unit: 'mm',
+          orientation: 'portrait',
+          margin: { top: 10, right: 10, bottom: 10, left: 10 },
+        },
+        sections: [{ type: 'body', components: [table] }],
+      },
+    }
+  }
+
+  it('taowa.json + dataSource=ReportItems[].TestRecord[] → 8 行 + sticky 父级 + 本行 specific', async () => {
+    const res = await render({
+      template: makeTaowaTemplate('ReportItems[].TestRecord[]'),
+      data: taowa as Record<string, unknown>,
+      layout: { measurer },
+    })
+
+    // 8 行 leaf(3 + 2 + 3)
+    const dataRows = res.html.match(/<tr class="is-data"/g) ?? []
+    expect(dataRows.length).toBe(8)
+
+    // 8 个 RecordNo 全部出现
+    const recordNos = ['R001', 'R002', 'R003', 'R008', 'R023', 'R004', 'R005', 'R006']
+    for (const rn of recordNos) {
+      expect(res.html, `应出现 RecordNo=${rn}`).toContain(rn)
+    }
+
+    // 8 个 Operator 全部出现
+    const operators = ['检验员A', '检验员A1', '检验员A2', '检验员A2', '检验员A', '检验员B', '检验员B1', '检验员B2']
+    for (const op of operators) {
+      expect(res.html, `应出现 Operator=${op}`).toContain(op)
+    }
+
+    // 父级 sticky:3 个 AnalysisItem 各自重复 3/2/3 次
+    expect((res.html.match(/外观/g) ?? []).length).toBeGreaterThanOrEqual(3)
+    expect((res.html.match(/粘度/g) ?? []).length).toBeGreaterThanOrEqual(2)
+    expect((res.html.match(/固含量/g) ?? []).length).toBeGreaterThanOrEqual(3)
+
+    // 父级 TestStandard sticky
+    expect(res.html).toContain('无色透明液体')
+    expect(res.html).toContain('12000~15000 mPa·s')
+    expect(res.html).toContain('≥98%')
+
+    // 父级 FinalVal sticky
+    expect(res.html).toContain('无色透明，无杂质')
+    expect(res.html).toContain('13200 mPa·s')
+    expect(res.html).toContain('97.2%')
+
+    // 8 个 EnvTemp 全部出现
+    const temps = ['25℃', '253℃', '253℃', '25℃', '25℃', '24℃', '24℃', '24℃']
+    // 25℃/253℃/24℃ 各重复,但只要全部 unique 值在就行
+    expect(res.html).toContain('25℃')
+    expect(res.html).toContain('253℃')
+    expect(res.html).toContain('24℃')
+
+    // 无意外告警(DATASOURCE_NOT_ARRAY / DATASOURCE_EMPTY / DATASOURCE_PATH_BROKEN 都不该有)
+    expect(res.warnings.find((w) => w.code === 'DATASOURCE_NOT_ARRAY')).toBeUndefined()
+    expect(res.warnings.find((w) => w.code === 'DATASOURCE_EMPTY')).toBeUndefined()
+    expect(res.warnings.find((w) => w.code === 'DATASOURCE_PATH_BROKEN')).toBeUndefined()
+  })
+
+  it('taowa.json + 老模板 dataSource=ReportItems + 列字段含更深链 → 自动延伸 8 行', async () => {
+    // ★ 验证 v10 v2 自动延伸在真实数据上能用
+    const table: TableControl = {
+      id: 'tbl',
+      type: 'table',
+      left: 10,
+      top: 10,
+      width: 170,
+      height: 50,
+      dataSource: 'ReportItems', // 老模板只写单层
+      columns: [
+        { field: 'ReportItems[].AnalysisItem', title: '项目', width: 40, align: 'left' },
+        { field: 'ReportItems[].TestRecord[].RecordNo', title: '记录号', width: 30, align: 'center' },
+        { field: 'ReportItems[].TestRecord[].Operator', title: '操作员', width: 30, align: 'center' },
+      ],
+      options: { repeatHeader: true, pageRows: 'auto' },
+      printable: true,
+    } as unknown as TableControl
+    const res = await render({
+      template: {
+        version: '1.0',
+        document: {
+          type: 'report',
+          page: { width: 210, height: 297, unit: 'mm', orientation: 'portrait', margin: { top: 10, right: 10, bottom: 10, left: 10 } },
+          sections: [{ type: 'body', components: [table] }],
+        },
+      },
+      data: taowa as Record<string, unknown>,
+      layout: { measurer },
+    })
+
+    // 自动延伸成 8 行
+    const dataRows = res.html.match(/<tr class="is-data"/g) ?? []
+    expect(dataRows.length).toBe(8)
+
+    // DATASOURCE_AUTO_EXPANDED 告警
+    const expandWarn = res.warnings.find((w) => w.code === 'DATASOURCE_AUTO_EXPANDED')
+    expect(expandWarn).toBeDefined()
+
+    // 8 个 RecordNo 全在
+    for (const rn of ['R001', 'R002', 'R003', 'R008', 'R023', 'R004', 'R005', 'R006']) {
+      expect(res.html).toContain(rn)
+    }
+  })
+})
