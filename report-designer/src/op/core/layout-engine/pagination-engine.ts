@@ -38,6 +38,7 @@ import {
   type TableModel,
 } from './table-engine'
 import { isDataTable } from './table-cells'
+import { materializeDynamicColumns } from './dynamic-columns'
 import { precomputeCodeSvgsForCells } from './code-render'
 import { precomputeCodeNaturalDims } from './code-runtime-fallback'
 import type { Segment } from '@op/types/control'
@@ -379,12 +380,15 @@ async function placeStaticTables(
  * page 2 的首行就是被吞行(consumed=true),rowspan 失去作用,
  * 视觉上 column 1 被 column 2 的内容覆盖(列链错位 bug)。
  *
- * 修法(Path B):在 page 2 slice 头插入一个 anchor 行:
+ * 修法(Path B):用 anchor 行**顶替** page 2 的首行(被吞行):
  *   - vmerge 列：text 沿用被吞行(同值合并语义,值就是合并组的延续值),
- *     rowSpan = 本片连续被吞行数 + 1(覆盖 anchor + 本片被吞行)
+ *     rowSpan = 本片开头连续被吞行数(含首行自己,覆盖 anchor + 其余被吞行)
  *   - 其他列：直接复制被吞行的数据(非 vmerge 列本来就正常显示)
  *   - 行高与被吞行相同
  *   - consumed 标志清除
+ *
+ * ⚠️ 必须是「顶替」而不是「另插一行」:anchor 已复制首行全部单元格,
+ * 再保留原首行会让该行的非 vmerge 列渲染两次(下一页首条数据重复)。
  *
  * 与 keepTogether(Path A)的取舍：keepTogether 强制整组合并组在同一页,
  * 会导致"末片装不下整组 → 整组推到下一页",可能留白;Path B 允许跨页,
@@ -399,7 +403,7 @@ function buildVMergeContinuationAnchor(
     if (idx === vmergeColIdx) {
       // vmerge 列：取消 consumed,设 rowSpan,文本沿用被吞行的值
       const { consumed: _consumed, rowSpan: _rowSpan, ...rest } = cell
-      return { ...rest, rowSpan: continuationCount + 1 }
+      return { ...rest, rowSpan: continuationCount }
     }
     return { ...cell }
   })
@@ -507,9 +511,9 @@ function paginateFlowTable(
     // 合并组被分页切断时,page 2 的首行原本是「被吞行」(vmerge 列 cell.consumed=true),
     // 视觉上等同于 page 1 末 anchor 行的延伸,但 rowspan 不能跨 <table> 边界,
     // 导致该格位的 colspan 错位(列 1 被列 2 覆盖)。
-    // 修法：在本片头注入一个新 anchor 行,行高同首行,vmerge 列
+    // 修法：用新 anchor 行顶替本片首行(行高/行数/片高均不变),vmerge 列
     //   text = 首行 vmerge 列 text(被吞行的值就是合并组延续值,vmerge 按同值合并)
-    //   rowSpan = 本片内连续被吞行数 + 1(覆盖 anchor + 本片被吞行)
+    //   rowSpan = 本片内连续被吞行数(含首行自己)
     //   consumed 取消
     // 其他列直接复用首行(被吞行的非 vmerge 列本来就是正常显示的数据)
     if (slice.rows.length > 0) {
@@ -524,8 +528,8 @@ function paginateFlowTable(
           else break
         }
         const anchorRow = buildVMergeContinuationAnchor(firstRow, vmergeColIdx, continuationCount)
-        slice.rows = [anchorRow, ...slice.rows]
-        slice.height += anchorRow.height
+        // 顶替而非插入:anchor 已带首行全部内容,原首行必须移除,否则非 vmerge 列重复渲染
+        slice.rows = [anchorRow, ...slice.rows.slice(1)]
       }
     }
 
@@ -589,7 +593,12 @@ export async function layout(
   const maxPages = options.maxPages ?? MAX_PAGES
   const warnings: RenderWarning[] = []
 
-  const doc = template.document
+  // ★ 动态列（行转列）：必须在 section 采集 / labelgrid 展开 / buildTableModel 之前，
+  // 把占位列物化成 N 个真实列。物化后表格切到内嵌数据通道，下游管线完全不感知。
+  const prepared = materializeDynamicColumns(template, data)
+  warnings.push(...prepared.warnings)
+
+  const doc = prepared.template.document
   const unit = doc.page.unit
   const sections = doc.sections ?? []
   const headerSection = sections.find((s) => s.type === 'header') as Section<AnyControl> | undefined

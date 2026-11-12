@@ -21,6 +21,8 @@ import type {
 } from '@op/types/control'
 import type { PageMargin, PageSetup, Section, TemplateData } from '@op/types/template'
 import { createDemoTemplate } from './demo-template'
+import { createWaterQualityDynamicMarketTemplate } from './water-quality-dynamic-template'
+import { createWaterQualityRowBandMarketTemplate } from './water-quality-rowband-template'
 
 /* ------------------------------- 类型 ------------------------------- */
 
@@ -780,6 +782,26 @@ export const MARKET_TEMPLATES: MarketTemplate[] = [
     pageW: 210,
     pageH: 297,
     build: buildFinancialReport,
+  },
+  {
+    id: 'market-water-quality-dynamic',
+    name: '水质检验报告（动态列）',
+    category: 'report',
+    desc: 'A4 行转列示例：检测标准按数据展开为 N 列（2 行表头，第二行为标准要求），固定列与签字表拆表共存；内嵌数据，开箱即用',
+    sizeLabel: 'A4 · 210×297',
+    pageW: 210,
+    pageH: 297,
+    build: createWaterQualityDynamicMarketTemplate,
+  },
+  {
+    id: 'market-water-quality-rowband',
+    name: '水质检验报告（动态列 · 单表分带）',
+    category: 'report',
+    desc: 'A4 单表行转列：检测标准/检测值/检测结果 3 列按数据展开为 N 列，meta 表头只在首页、签字栏只在末页，其余行保持原列布局；内嵌数据，开箱即用',
+    sizeLabel: 'A4 · 210×297',
+    pageW: 210,
+    pageH: 297,
+    build: createWaterQualityRowBandMarketTemplate,
   },
 
   /* ============ 小票（58 / 80 热敏） ============ */

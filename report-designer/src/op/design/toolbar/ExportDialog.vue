@@ -1,18 +1,20 @@
 <script setup lang="ts">
 /**
- * ExportDialog —— 三格式导出（PDF / JPG / SVG）
+ * ExportDialog —— 四格式导出（PDF / JPG / SVG / XLSX）
  *
  * 与预览共用同一份数据合成逻辑（buildTemplate + buildPreviewData），
- * 导出引擎统一以 render() 的 HTML 产物为真相来源，保证「预览 = 导出 = 打印」。
+ * 导出引擎统一以 render() 的 HTML 产物为真相来源，保证「预览 = 打印 = PDF/JPG/SVG」。
  *
  * 导出语义（见 core/export-engine）：
  * - PDF：单文件多页，思源宋体写死内联
  * - JPG：每页一个文件（多页时 name-1.jpg / name-2.jpg ...）
  * - SVG：单文件多页纵向堆叠（矢量，含 foreignObject）
+ * - XLSX：单 Sheet 可编辑工作副本（原生表格 + 合计公式，版式按文档流重排）
  */
 import { ref } from 'vue'
 import {
   NButton,
+  NCheckbox,
   NInput,
   NInputNumber,
   NModal,
@@ -35,11 +37,14 @@ const format = ref<ExportFormat>('pdf')
 const rowCount = ref(30)
 const filename = ref('销售出库单')
 const exporting = ref(false)
+/** XLSX 专用：数据行留空，只保留表头/合计公式（空表单） */
+const blankXlsx = ref(false)
 
 const formatOptions = [
   { label: 'PDF（单文件 · 多页）', value: 'pdf' },
   { label: 'JPG（每页一张）', value: 'jpg' },
   { label: 'SVG（矢量 · 单文件多页）', value: 'svg' },
+  { label: 'XLSX（可编辑工作簿）', value: 'xlsx' },
 ]
 
 function close(): void {
@@ -66,7 +71,10 @@ async function onExport(): Promise<void> {
         },
       },
       format.value,
-      { filename: filename.value.trim() || 'openprint-document' },
+      {
+        filename: filename.value.trim() || 'openprint-document',
+        ...(format.value === 'xlsx' ? { xlsx: { blankData: blankXlsx.value } } : {}),
+      },
     )
     res.blobs.forEach((b, i) => downloadBlob(b, res.filenames[i]!))
     message.success(`已导出 ${res.blobs.length} 个文件（${res.filenames[0]} 等）`)
@@ -91,7 +99,7 @@ async function onExport(): Promise<void> {
       <header class="export-head">
         <div class="i-carbon-download text-16px" />
         <span class="text-14px font-medium">导出文档</span>
-        <span class="text-12px op-60">PDF · JPG · SVG · 与预览/打印一致</span>
+        <span class="text-12px op-60">PDF · JPG · SVG · XLSX · 与预览/打印一致</span>
       </header>
 
       <div class="export-body">
@@ -126,7 +134,18 @@ async function onExport(): Promise<void> {
           <NInput v-model:value="filename" size="small" placeholder="openprint-document" class="flex-1" />
         </div>
 
-        <p class="hint">
+        <!-- XLSX 专用：空表单 -->
+        <div v-if="format === 'xlsx'" class="row">
+          <span class="row-label">数据行</span>
+          <NCheckbox v-model:checked="blankXlsx" size="small">留空（导出可填写空表单，合计公式保留）</NCheckbox>
+        </div>
+
+        <p v-if="format === 'xlsx'" class="hint">
+          XLSX 是可编辑工作副本：表格/文字/合并单元格均为 Excel 原生对象，合计行是
+          <code>SUM</code>/<code>AVERAGE</code>/<code>COUNTA</code> 公式，改数据/加行会自动重算。
+          版式按「表头 → 正文 → 表尾」文档流重排，不保证与打印稿逐像素一致。
+        </p>
+        <p v-else class="hint">
           JPG 多页时每页导出为独立文件（<code>name-1.jpg</code> …）；PDF / SVG 为单文件多页。
         </p>
       </div>

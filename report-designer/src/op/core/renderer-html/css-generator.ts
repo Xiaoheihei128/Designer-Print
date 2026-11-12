@@ -129,7 +129,7 @@ ${s}.op-table {
 ${s}.op-table td,
 ${s}.op-table th {
   /* ★ 2026-10-28 行高压缩：font-size / line-height / padding 走 CSS 变量，
-     变量定义在 <tr> inline style 上（compactCellStyle 输出），因自定义属性继承，
+     变量定义在 tr inline style 上（compactCellStyle 输出），因自定义属性继承，
      td 自动拿到缩放值。行高 ≥ NATURAL_H 时不输出变量 → 用默认值（= 旧行为）。 */
   font-size: var(--op-cell-font, ${TABLE_FONT_SIZE}pt);
   line-height: var(--op-cell-lh, ${DEFAULT_LINE_HEIGHT});

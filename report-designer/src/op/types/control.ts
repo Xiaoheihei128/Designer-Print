@@ -439,6 +439,39 @@ export interface TableOptions {
   }
 }
 
+/**
+ * 动态列（行转列）配置。
+ *
+ * 表格中指定一列作为「占位列」，布局前扫描数据源每行的数组字段（如 resultValue），
+ * 按 keyField 首次出现顺序物化成 N 个真实列；表头行写 key，要求行写 requirement 值，
+ * 数据模板行写 value 字段。物化后模板其余部分（分页 / 渲染 / 导出）完全无感。
+ *
+ * 画布上只显示占位列 1 列；预览/打印/导出按数据展开 N 列。
+ */
+export interface DynamicColumnsSpec {
+  /** 占位列的 column.id（必须存在于 columns 中）；兼容旧模板，等价于 columnIds[0] */
+  columnId: string
+  /**
+   * 连续替换范围（column.id 升序、相邻）。缺省 = [columnId]（v1 单列行为）。
+   * 范围内所有列在动态表头行 / 数据模板行必须是无合并的独立单元格。
+   */
+  columnIds?: string[]
+  /** 每行数据中作为列来源的数组字段（v1 限行对象顶层字段），如 'resultValue' */
+  field: string
+  /** 数组元素中作为列 key / 表头文字的字段，如 'standard' */
+  keyField: string
+  /** 数组元素中作为数据单元格的字段，如 'testResult' */
+  valueField: string
+  /** 数组元素中作为「标准要求」行的字段，如 'standardRequirement'；空则不生成要求行 */
+  requirementField?: string
+  /** 表头行下标（0-based，默认 0） */
+  headerRow?: number
+  /** 要求行下标（0-based，默认 1；-1 = 不生成） */
+  requirementRow?: number
+  /** 展开列数上限（默认 64） */
+  maxColumns?: number
+}
+
 export interface TableControl extends ControlBase {
   type: 'table'
   /** 数据源数组路径；为空则为布局网格（空白表格） */
@@ -448,7 +481,18 @@ export interface TableControl extends ControlBase {
    * 引擎直接以 data 作为数据行并自动分页，从而与「数据源字段绑定」彻底解耦。
    */
   data?: Array<Record<string, unknown>>
+  /**
+   * 与 `data` 逐行对齐的父级链（由动态列嵌套数组下钻生成）。
+   * 与 `expandDataSource` 的 parentRows 同语义：每项 = 从根到本行经过的各层对象，
+   * 末元素即本行自身；行内父级绝对路径（如 `stabilityTestItems[].itemSeq`）靠它 sticky。
+   */
+  dataParents?: unknown[][]
   columns: TableColumn[]
+  /**
+   * 动态列（行转列）配置。设置后 layout() 会在排版前把指定占位列按数据展开为 N 列，
+   * 然后切到内嵌数据通道（dataSource='__embedded__' + data）继续原有渲染管线。
+   */
+  dynamicColumns?: DynamicColumnsSpec
   options?: TableOptions
   /** 分组字段（§5.5） */
   groupBy?: string
@@ -466,6 +510,12 @@ export interface TableControl extends ControlBase {
   staticRows?: number
   /** 布局网格正文行数（**不含表头**；默认由控件高度推算） */
   designRows?: number
+  /**
+   * 逐行设计行高（mm）。仅「动态列分带」在排版前生成的静态带使用：
+   * head/foot 带需要原样保留原表逐行高度，不能走布局网格的均分算法。
+   * 长度必须等于设计网格行数（headerRows + designRows）且全部为正数，否则忽略。
+   */
+  rowHeights?: number[]
 }
 
 /* ------------------------------- 条码 / 二维码 ------------------------------ */

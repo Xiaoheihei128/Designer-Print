@@ -365,6 +365,23 @@ function evalPathWithEach(
   // ★ 关键:__parentRows 长度 > 0 才走新逻辑;长度 === 0 时虽然标记字段存在,
   //   但语义上「无父级链」,应走老逻辑(row 优先)以保持 v9 之前所有列字段逐字节兼容。
   if (ctx.__parentRows && ctx.__parentRows.length > 0) {
+    // ★ 动态列嵌套下钻带：行对象已平铺父级字段。若路径首段就在本行上
+    //   （如固定列绑定 `testPicture[]`），先按「行 = 原数据源行」的老语义展开，
+    //   与替换前逐字节一致；首段不在本行（如 `stabilityTestItems[].itemSeq`）
+    //   才走下面的父级链 sticky。其他数据表不带此标记，行为不变。
+    if (
+      ctx.__rowFirstPaths &&
+      ctx.row &&
+      Object.prototype.hasOwnProperty.call(ctx.row, head)
+    ) {
+      const rowValue = evalPathWithEach(
+        head,
+        rest,
+        { ...ctx, __parentRows: [], __rowFirstPaths: false },
+        scope,
+      )
+      if (rowValue !== undefined) return rowValue
+    }
     const segs = [head, ...rest]
     const N = segs.filter((s) => s === '[]').length
     const rowDepth = ctx.__parentRows.length + 1

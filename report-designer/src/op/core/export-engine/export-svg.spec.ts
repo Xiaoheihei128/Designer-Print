@@ -39,5 +39,10 @@ describe('documentToSvgString —— 多页矢量 SVG', () => {
     expect(svg).toContain(`width="${w}"`)
 
     expect(svg).toContain('销售出库单')
+
+    // <style> 在 foreignObject 里按 XML 解析：内容不得出现裸 <（CSS 注释里的 <tr> 曾导致整份 SVG 解析失败）
+    const styleBlocks = [...svg.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]!)
+    expect(styleBlocks.length).toBeGreaterThan(0)
+    for (const css of styleBlocks) expect(css).not.toContain('<')
   })
 })

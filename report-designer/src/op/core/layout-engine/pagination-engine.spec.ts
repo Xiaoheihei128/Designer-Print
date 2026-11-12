@@ -317,15 +317,24 @@ describe('layout —— fixBottomRows 按纸张补空行（跨页 + 末页不补
     result.pages[pageNo]!.body.filter((n): n is PlacedTable => n.kind === 'table')
       .reduce((sum, t) => sum + t.rows.filter((r) => r.kind === 'data').length, 0)
 
-  it('fill 模式：跨页每片都按剩余空间补 blank 行（中间页 + 末页同样适用）', async () => {
+  it('fill 模式：只在有剩余空间时补 blank，不为填满页底牺牲数据行', async () => {
     const result = await layout(fixBottomTemplate({ fixBottomRows: 'fill' }), {}, { measurer })
     expect(result.pages.length, '应当跨多页').toBeGreaterThanOrEqual(2)
 
-    // 每页都应有 blank 行（fill 模式覆盖中间页 + 末页）
-    for (let p = 0; p < result.pages.length; p++) {
-      expect(blankCountOf(p, result), `第 ${p + 1} 页应有补空行`).toBeGreaterThan(0)
-      expect(dataCountOf(p, result), `第 ${p + 1} 页应保留数据行`).toBeGreaterThan(0)
-    }
+    // ★ 关键不变量：100 行数据每行恰好出现一次（不能让位把页尾数据行换成 blank 丢掉）
+    const dataIndices = result.pages
+      .flatMap((p) => p.body)
+      .filter((n): n is PlacedTable => n.kind === 'table' && n.id === 'fb')
+      .flatMap((t) => t.rows)
+      .filter((r) => r.kind === 'data' && r.dataIndex !== undefined)
+      .map((r) => r.dataIndex!)
+    expect(dataIndices).toEqual([...Array(100).keys()])
+
+    // 中间页被数据行塞满（remain < blankH）→ 不补空是正确行为
+    expect(blankCountOf(0, result), '第 1 页已被数据行填满，不应补 blank').toBe(0)
+    // 末页剩余空间充足 → fill 正常补空
+    const lastPage = result.pages.length - 1
+    expect(blankCountOf(lastPage, result), '末页应补 blank').toBeGreaterThan(0)
   })
 
   it('fill 模式 + 单页凭证：只有一页时仍按可用空间补空', async () => {
@@ -410,14 +419,23 @@ describe('layout —— fixBottomRows 按纸张补空行（跨页 + 末页不补
     expect(blankCountOf(0, rWith)).toBeLessThanOrEqual(blankCountOf(0, rNo))
   })
 
-  it('fixBottomRows=off：跨页无 blank 行（与开启时对比）', async () => {
+  it('fixBottomRows=off：无 blank 行；on/off 数据行都完整保留', async () => {
     const tplOn = fixBottomTemplate({ fixBottomRows: 'fill' })
     const tplOff = fixBottomTemplate({ fixBottomRows: 'off' })
     const rOn = await layout(tplOn, {}, { measurer })
     const rOff = await layout(tplOff, {}, { measurer })
-    // 开启的页 1 应有 blank，关闭的页 1 应无 blank
-    expect(blankCountOf(0, rOn)).toBeGreaterThan(0)
-    expect(blankCountOf(0, rOff)).toBe(0)
+    // off：任何页面都无 blank
+    for (let p = 0; p < rOff.pages.length; p++) {
+      expect(blankCountOf(p, rOff), `off 第 ${p + 1} 页不应有 blank`).toBe(0)
+    }
+    // on：只有末页（有剩余空间）补 blank
+    expect(blankCountOf(0, rOn), 'on 第 1 页被数据行填满，不应补 blank').toBe(0)
+    expect(blankCountOf(rOn.pages.length - 1, rOn), 'on 末页应补 blank').toBeGreaterThan(0)
+    // on/off 数据行总数一致且完整
+    const totalData = (r: LayoutResult): number =>
+      r.pages.reduce((s, _p, i) => s + dataCountOf(i, r), 0)
+    expect(totalData(rOn)).toBe(100)
+    expect(totalData(rOff)).toBe(100)
   })
 })
 
@@ -2924,6 +2942,28 @@ describe('vmerge 跨页续行 anchor (Path B: paginateFlowTable 注入)', () => 
         expect(['AAA', 'BBB', 'CCC']).toContain(firstRowVMergeCell.text)
       }
     }
+  })
+
+  it('fill + vMerge 跨页：所有数据行恰好渲染一次（不丢行、不重复）', async () => {
+    // 用户 YiFu 报告场景：数据表同时开 fill 补空 + vMerge，分页处
+    // 上一页末行被换成 blank（丢行），下一页首行被 anchor 复制（重复）。
+    const rows = Array.from({ length: 40 }, (_, i) => ({
+      name: i < 20 ? 'AAA' : i < 30 ? 'BBB' : 'CCC',
+      qty: i + 1,
+    }))
+    const tpl = buildVMergeTemplate(rows)
+    ;(tpl.document.sections[0]!.components[0] as unknown as TableControl).options!.fixBottomRows = 'fill'
+    const result = await layout(tpl, { items: rows }, { measurer })
+    expect(result.pages.length).toBeGreaterThan(1)
+
+    const dataIndices = result.pages
+      .flatMap((p) => p.body)
+      .filter((n): n is PlacedTable => n.kind === 'table' && n.id === 'flow-vmerge')
+      .flatMap((t) => t.rows)
+      .filter((r) => r.kind === 'data' && r.dataIndex !== undefined)
+      .map((r) => r.dataIndex!)
+    // 0..39 恰好一次，顺序不变
+    expect(dataIndices).toEqual([...Array(40).keys()])
   })
 
   it('合并组未被切时(整组在一页内),不注入额外 anchor', async () => {

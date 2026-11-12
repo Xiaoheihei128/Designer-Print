@@ -255,6 +255,8 @@ export function buildBlankPlans(
   return Array.from({ length: count }, () => ({
     kind: 'blank' as const,
     height,
+    // 空白单元格没有行盒，内容高为 0：末行不会被边框吸附撑高（见 renderedRowHeight）
+    contentHeight: 0,
     cells,
   }))
 }

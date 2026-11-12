@@ -30,6 +30,19 @@ const VOID_TAGS = new Set([
 ])
 
 /**
+ * XML 文本节点转义。
+ *
+ * `<style>` 在 HTML 里是 raw text（裸 `<` 无害），但在 SVG `<foreignObject>` 的
+ * XML 解析上下文里会被当成标签。CSS 注释 / 自定义样式里任何裸 `<`（如 `<tr>`）
+ * 都会让整份 SVG 解析失败 → 光栅化兜底成空白页。
+ *
+ * 只需转义 `&` 与 `<`；引号在文本节点中无需转义（转义反而会改变 CSS 源码）。
+ */
+export function escapeXmlText(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+}
+
+/**
  * 把渲染产物里可能出现的不规范 HTML 修成 XML 安全：
  * - void 标签补自闭合 `/>`
  * - 内嵌 `<svg>` 确保带 SVG 命名空间（否则 XHTML 命名空间下不渲染）
@@ -62,7 +75,7 @@ export function buildPageSvg(
   const safe = toXmlSafe(pageHtml)
   const inner =
     `<div xmlns="http://www.w3.org/1999/xhtml">` +
-    `<style>${css}</style>` +
+    `<style>${escapeXmlText(css)}</style>` +
     `<div class="op-doc"><div class="op-page-wrap">${safe}</div></div>` +
     `</div>`
   return (

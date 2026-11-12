@@ -786,6 +786,30 @@ describe('designRowHeights —— 画布行高与渲染一致（所见即所得�
     )
     expect(after.height).toBeGreaterThan(before.height)
   })
+
+  it('rowHeights 覆盖：长度 = 网格行数且全为正数 → 原样返回（动态列静态带逐行保真）', () => {
+    const t = baseTable({ designRows: 2, height: 50, rowHeights: [4, 5, 9] })
+    expect(buildDesignGrid(t).rowCount).toBe(3)
+    expect(designRowHeights(t)).toEqual([4, 5, 9])
+    // 传了 totalHeight 也优先用覆盖值（布局网格的均分逻辑不生效）
+    expect(designRowHeights(t, 50)).toEqual([4, 5, 9])
+  })
+
+  it('rowHeights 覆盖：长度不匹配 → 忽略，走原均分算法', () => {
+    const t = baseTable({ designRows: 2, height: 50, rowHeights: [4, 5] })
+    const rows = designRowHeights(t)
+    expect(rows).toHaveLength(3)
+    expect(rows.reduce((s, h) => s + h, 0)).toBeCloseTo(50, 6)
+  })
+
+  it('rowHeights 覆盖：含 0 / 负数 / NaN → 整组忽略，避免脏数据把行高压塌', () => {
+    for (const bad of [0, -2, Number.NaN]) {
+      const t = baseTable({ designRows: 2, height: 50, rowHeights: [4, bad, 9] })
+      const rows = designRowHeights(t)
+      expect(rows).toHaveLength(3)
+      expect(rows.reduce((s, h) => s + h, 0)).toBeCloseTo(50, 6)
+    }
+  })
 })
 
 describe('行高压缩（fixed 模式 < NATURAL_H 时缩字号/行高/内边距）', () => {

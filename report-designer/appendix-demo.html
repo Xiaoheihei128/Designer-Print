@@ -183,16 +183,21 @@ html, body {
   border-spacing: 0;
   box-sizing: border-box;
   table-layout: fixed;
-  /* 字体三件套必须与 DomMeasurer 完全一致，否则分页高度会失真 */
+  /* font-family / color 在此；font-size / line-height / padding 在 td 规则上
+     用 CSS 变量（--op-cell-*）下发，支持行高压缩时按比例缩放（见 compactCellStyle）。
+     默认值 = 当前值，非压缩表行为不变。 */
   font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", sans-serif;
-  font-size: 9pt;
-  line-height: 1.35;
   color: #1f2329;
 }
 
 .op-table td,
 .op-table th {
-  padding: 1.2mm 2mm;
+  /* ★ 2026-10-28 行高压缩：font-size / line-height / padding 走 CSS 变量，
+     变量定义在 tr inline style 上（compactCellStyle 输出），因自定义属性继承，
+     td 自动拿到缩放值。行高 ≥ NATURAL_H 时不输出变量 → 用默认值（= 旧行为）。 */
+  font-size: var(--op-cell-font, 9pt);
+  line-height: var(--op-cell-lh, 1.35);
+  padding: var(--op-cell-pad-y, 1.2mm) var(--op-cell-pad-x, 2mm);
   overflow: hidden;
   white-space: pre-wrap;
   word-break: break-word;

@@ -36,6 +36,7 @@
     "codemirror": "^6.0.2",
     "dompurify": "^3.4.13",
     "element-plus": "^2.14.4",
+    "exceljs": "^4.4.0",
     "fabric": "^7.4.0",
     "html2canvas": "^1.4.1",
     "jsbarcode": "^3.12.3",

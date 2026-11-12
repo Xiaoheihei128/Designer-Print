@@ -382,6 +382,18 @@ export function buildDesignGrid(control: TableControl): DesignGrid {
 export function designRowHeights(control: TableControl, heightMm?: number): number[] {
   const grid = buildDesignGrid(control)
 
+  // ★ 动态列 v2 分带：生成的静态表头带 / 固定尾行带携带原表逐行设计行高，
+  //   必须原样返回——布局网格的「按高度均分」会把 5 行 meta 压成每行 2.56mm。
+  //   长度与网格行数不一致（列/行被用户改过）或含非正数时忽略，防止脏数据搞崩画布。
+  const override = control.rowHeights
+  if (
+    override &&
+    override.length === grid.rowCount &&
+    override.every((h) => Number.isFinite(h) && h > 0)
+  ) {
+    return override.slice()
+  }
+
   if (isDataTable(control)) {
     // ── 数据表：与渲染端 measureRowHeight 一致 ──
     const mode = control.options?.rowHeightMode ?? 'auto'

@@ -80,6 +80,21 @@ const WARNING_LABEL: Record<RenderWarning['code'], string> = {
   PAGE_ROWS_CONFLICT: '按纸张补空与固定行数冲突',
   LABEL_GRID_DATA_MISSING: '标签数据源缺失',
   LABEL_GRID_DATA_EMPTY: '标签数据为空',
+  LABEL_GRID_TRUNCATED: '标签卡片被截断',
+  TABLE_USER_HEIGHT_MISMATCH: '表格高度不匹配',
+  ROW_HAS_CODE_NOTSPLIT: '含条码行不可拆分',
+  CODE_NATURAL_DIMS_RUNTIME_FALLBACK: '条码尺寸运行时兜底',
+  CODE_NATURAL_DIMS_FAILED: '条码尺寸计算失败',
+  DATASOURCE_AUTO_EXPANDED: '数据源自动展开',
+  DATASOURCE_AUTO_FALLBACK: '数据源自动展开降级',
+  DATASOURCE_PATH_BROKEN: '数据源路径不完整',
+  DYNAMIC_COLUMNS_INVALID: '动态列配置无效',
+  DYNAMIC_COLUMNS_EMPTY: '动态列为空',
+  DYNAMIC_COLUMNS_TRUNCATED: '动态列被截断',
+  DYNAMIC_COLUMNS_CONFLICT: '动态列要求冲突',
+  DYNAMIC_COLUMNS_SPAN_UNSUPPORTED: '动态列合并受限',
+  DYNAMIC_COLUMNS_NESTED_UNSUPPORTED: '嵌套表格不支持动态列',
+  DYNAMIC_COLUMNS_MULTI_FLOW_UNSUPPORTED: '多数据表分带受限',
 }
 
 /* ------------------------------- 渲染 ------------------------------- */

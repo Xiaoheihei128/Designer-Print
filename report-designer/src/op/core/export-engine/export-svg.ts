@@ -9,7 +9,7 @@ import { mmToPx } from '@op/core/units'
 import { renderPage, generateCss } from '@op/core/renderer-html'
 import type { LayoutResult } from '@op/core/layout-engine/types'
 import type { PageDecoration } from '@op/types/template'
-import { toXmlSafe } from './rasterize'
+import { toXmlSafe, escapeXmlText } from './rasterize'
 import { embedFontsInSvg, type FontFaceDef } from './fonts'
 
 export async function documentToSvgString(
@@ -27,7 +27,7 @@ export async function documentToSvgString(
       const safe = toXmlSafe(renderPage(page, pageDecoration?.watermark))
       const inner =
         `<div xmlns="http://www.w3.org/1999/xhtml">` +
-        `<style>${css}</style>` +
+        `<style>${escapeXmlText(css)}</style>` +
         `<div class="op-doc"><div class="op-page-wrap">${safe}</div></div>` +
         `</div>`
       return (

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { inlinePageImages, toXmlSafe, capScaleByArea, MAX_CANVAS_AREA } from '@op/core/export-engine/rasterize'
+import {
+  inlinePageImages,
+  toXmlSafe,
+  escapeXmlText,
+  buildPageSvg,
+  capScaleByArea,
+  MAX_CANVAS_AREA,
+} from '@op/core/export-engine/rasterize'
 
 describe('toXmlSafe —— HTML→XML 安全（foreignObject 光栅化前置）', () => {
   it('void 标签补自闭合', () => {
@@ -34,6 +41,19 @@ describe('toXmlSafe —— HTML→XML 安全（foreignObject 光栅化前置）'
     expect(toXmlSafe('<div class="op-page">你好<span>世界</span></div>')).toBe(
       '<div class="op-page">你好<span>世界</span></div>',
     )
+  })
+})
+
+describe('escapeXmlText —— <style> 文本节点的 XML 转义', () => {
+  it('裸 < 与 & 被转义，> 与引号保持原样（文本节点无需转义）', () => {
+    expect(escapeXmlText('/* <tr> */ a & b "c"')).toBe('/* &lt;tr> */ a &amp; b "c"')
+  })
+
+  it('buildPageSvg 的 <style> 内不再出现裸 <（防 foreignObject XML 解析失败）', () => {
+    const svg = buildPageSvg('<div>x</div>', '/* 注释 <tr> */ .a{color:red}', 210, 297)
+    expect(svg).toContain('<style>/* 注释 &lt;tr> */')
+    const css = svg.slice(svg.indexOf('<style>') + '<style>'.length, svg.indexOf('</style>'))
+    expect(css).not.toContain('<')
   })
 })
 

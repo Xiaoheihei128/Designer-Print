@@ -1,5 +1,5 @@
 /**
- * Export Engine —— 三格式导出（PDF / JPG / SVG）
+ * Export Engine —— 四格式导出（PDF / JPG / SVG / XLSX）
  *
  * 纯 TypeScript、零框架依赖（与 designer-vue 解耦，headless 阶段可直接复用）。
  * 真相来源统一是 `sdk.render()` 的 HTML 产物，因此：
@@ -10,19 +10,21 @@
  * - PDF：单文件、多页（位图 PDF，思源宋体内联）
  * - JPG：每页一个文件（多页时按 `name-1.jpg` 命名）
  * - SVG：单文件、多页纵向堆叠（矢量，含 foreignObject）
+ * - XLSX：单 Sheet 可编辑工作副本（原生表格 + 合计公式，非像素级复刻）
  */
 import type { RenderRequest } from '@op/core/sdk'
 import { render } from '@op/core/sdk'
 import type { LayoutResult } from '@op/core/layout-engine/types'
 import { documentToPdf } from './export-pdf'
 import { documentToSvgString } from './export-svg'
+import { documentToXlsx, type XlsxOptions } from './export-xlsx'
 import { pageToJpg } from './export-image'
 import { downloadBlob } from './util'
 import type { FontFaceDef } from './fonts'
 
 export type { FontFaceDef } from './fonts'
 
-export type ExportFormat = 'pdf' | 'jpg' | 'svg'
+export type ExportFormat = 'pdf' | 'jpg' | 'svg' | 'xlsx'
 
 export interface ExportOptions {
   /** 高清倍率 1/2/3（默认 3·288dpi·最高清），可传 4 更锐 */
@@ -39,6 +41,8 @@ export interface ExportOptions {
    * - `'jpeg'`：体积小，仅体积敏感场景。
    */
   pdfImageType?: 'jpeg' | 'png'
+  /** XLSX 导出选项（仅 format='xlsx' 生效） */
+  xlsx?: XlsxOptions
 }
 
 export interface ExportOutcome {
@@ -79,6 +83,15 @@ export async function exportDocument(
     return { blobs: [blob], filenames: [`${name}.svg`], mime: 'image/svg+xml' }
   }
 
+  if (format === 'xlsx') {
+    const blob = await documentToXlsx(result, { sheetName: name, ...options.xlsx })
+    return {
+      blobs: [blob],
+      filenames: [`${name}.xlsx`],
+      mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }
+  }
+
   // JPG：每页一个文件
   const blobs = await Promise.all(
     result.pages.map((_, i) =>
@@ -91,8 +104,9 @@ export async function exportDocument(
   return { blobs, filenames, mime: 'image/jpeg' }
 }
 
-export { downloadBlob, pageToJpg, documentToSvgString, documentToPdf }
+export { downloadBlob, pageToJpg, documentToSvgString, documentToPdf, documentToXlsx }
 export type { RenderRequest } from '@op/core/sdk'
 export type { LayoutResult } from '@op/core/layout-engine/types'
 export type { PdfOptions as ExportPdfOptions } from './export-pdf'
+export type { XlsxOptions } from './export-xlsx'
 export type { PageImageOptions } from './rasterize'

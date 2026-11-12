@@ -31,6 +31,8 @@ export class PrintTable extends FabricImage implements IPrintObject {
   dataSource?: string
   /** 内嵌数据行（导入数据场景；与 dataSource 解耦，运行期直接作为表格数据） */
   data?: Array<Record<string, unknown>>
+  /** 动态列（行转列）配置：布局前由 dynamic-columns 物化为 N 个真实列 */
+  dynamicColumns?: TableControl['dynamicColumns']
   columns: TableColumn[]
   options: TableControl['options']
 
@@ -39,6 +41,8 @@ export class PrintTable extends FabricImage implements IPrintObject {
   headerRows?: number
   staticRows?: number
   designRows?: number
+  /** 逐行设计行高（mm）。动态列分带生成的静态带专用（排版前生成，画布通常不持有） */
+  rowHeights?: number[]
 
   /** true = 视觉交给 HTML overlay，位图只画兜底轮廓 */
   htmlPreview = true
@@ -54,12 +58,14 @@ export class PrintTable extends FabricImage implements IPrintObject {
     this.controlId = control.id
     this.dataSource = control.dataSource
     this.data = control.data
+    this.dynamicColumns = control.dynamicColumns
     this.columns = control.columns
     this.options = control.options
     this.cells = control.cells
     this.headerRows = control.headerRows
     this.staticRows = control.staticRows
     this.designRows = control.designRows
+    this.rowHeights = control.rowHeights
     this.printable = control.printable ?? true
     this.visibleIf = control.visibleIf
     this.controlName = control.name
@@ -194,12 +200,14 @@ export class PrintTable extends FabricImage implements IPrintObject {
       type: 'table',
       dataSource: this.dataSource,
       data: this.data,
+      dynamicColumns: this.dynamicColumns,
       columns: this.columns,
       options: this.options,
       cells: this.cells,
       headerRows: this.headerRows,
       staticRows: this.staticRows,
       designRows: this.designRows,
+      rowHeights: this.rowHeights,
       printable: this.printable,
       visibleIf: this.visibleIf,
       name: this.controlName,
@@ -209,12 +217,14 @@ export class PrintTable extends FabricImage implements IPrintObject {
   applyControlProps(control: TableControl): void {
     this.dataSource = control.dataSource
     this.data = control.data
+    this.dynamicColumns = control.dynamicColumns
     this.columns = control.columns
     this.options = control.options
     this.cells = control.cells
     this.headerRows = control.headerRows
     this.staticRows = control.staticRows
     this.designRows = control.designRows
+    this.rowHeights = control.rowHeights
     this.printable = control.printable ?? true
     this.visibleIf = control.visibleIf
     this.controlName = control.name

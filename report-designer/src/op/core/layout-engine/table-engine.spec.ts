@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildTableModel,
   normalizeColumnWidths,
+  renderedRowHeight,
   sliceTable,
 } from '@op/core/layout-engine/table-engine'
 import { isDataTable, seedSummaryTail } from '@op/core/layout-engine/table-cells'
@@ -76,6 +77,68 @@ describe('buildTableModel —— 表格建模', () => {
     const model = buildTableModel({ control: grid, ctx: { data: {} }, measurer, widthMm: 100, heightMm: 50 })
     expect(model.isLayoutGrid).toBe(true)
     expect(model.rows.length).toBeGreaterThan(0)
+  })
+
+  /* —— 动态列 v2 分带：生成的静态带是两种极端布局网格 —— */
+
+  it('布局网格：headerRows=S + designRows=0（静态表头带，只有表头行）', () => {
+    const head = {
+      ...control,
+      dataSource: undefined,
+      headerRows: 2,
+      designRows: 0,
+      rowHeights: [5, 7],
+      cells: [
+        [
+          { segments: [{ kind: 'text', value: '报告编号' }] },
+          { segments: [{ kind: 'text', value: 'WQ-1' }] },
+        ],
+        [
+          { segments: [{ kind: 'text', value: '产品名称' }] },
+          { segments: [{ kind: 'text', value: '纯化水' }] },
+        ],
+      ],
+    } as unknown as Parameters<typeof buildTableModel>[0]['control']
+    const model = buildTableModel({ control: head, ctx: { data: {} }, measurer, widthMm: 100, heightMm: 12 })
+
+    expect(model.isLayoutGrid).toBe(true)
+    expect(model.headerRows).toHaveLength(2)
+    expect(model.headerRows.map((r) => r.kind)).toEqual(['header', 'header'])
+    // rowHeights 覆盖生效：不被 heightMm 均分压扁
+    expect(model.headerRows.map((r) => r.height)).toEqual([5, 7])
+    expect(model.headerRows[0]!.cells.map((c) => c.text)).toEqual(['报告编号', 'WQ-1'])
+    expect(model.rows).toHaveLength(0)
+    expect(model.footerRows).toHaveLength(0)
+  })
+
+  it('布局网格：headerRows=0 + designRows=F（固定尾行带，全部是 is-static 正文行）', () => {
+    const foot = {
+      ...control,
+      dataSource: undefined,
+      headerRows: 0,
+      designRows: 2,
+      rowHeights: [6, 8],
+      columns: [
+        { title: '标签', width: 50 },
+        { title: '值', width: 50 },
+      ],
+      cells: [
+        [
+          { segments: [{ kind: 'text', value: '检验人' }] },
+          { segments: [{ kind: 'text', value: '张晋' }] },
+        ],
+        [{ segments: [{ kind: 'text', value: '复核人' }] }, { segments: [] }],
+      ],
+    } as unknown as Parameters<typeof buildTableModel>[0]['control']
+    const model = buildTableModel({ control: foot, ctx: { data: {} }, measurer, widthMm: 100, heightMm: 14 })
+
+    expect(model.isLayoutGrid).toBe(true)
+    expect(model.headerRows).toHaveLength(0)
+    expect(model.rows).toHaveLength(2)
+    expect(model.rows.map((r) => r.kind)).toEqual(['static', 'static'])
+    expect(model.rows.map((r) => r.height)).toEqual([6, 8])
+    expect(model.rows[0]!.cells.map((c) => c.text)).toEqual(['检验人', '张晋'])
+    expect(model.rows[1]!.cells.map((c) => c.text)).toEqual(['复核人', ''])
   })
 
   /** 取出第一条数据行的第 col 列渲染文本 */
@@ -369,6 +432,98 @@ describe('sliceTable —— 分页切片（含空尾片回归）', () => {
     expect(slice.rows.length).toBe(1)
     expect(slice.nextStart).toBe(1)
     expect(slice.isLast).toBe(false)
+  })
+})
+
+/* ------------------ 渲染高：边框吸附 vs 分页记账 ------------------ */
+
+const PX_MM = 25.4 / 96
+const NATURAL = 7.08625 // 9pt×1.35 + 2×1.2 内边距 + 2×0.2 边框
+const SNAP_LAST = 2 * PX_MM - 0.4 // 末行多一条 border-bottom 的吸附增量
+
+describe('renderedRowHeight —— 浏览器真实行高', () => {
+  const row = (height: number, contentHeight?: number) => ({
+    kind: 'data' as const,
+    height,
+    contentHeight,
+    cells: [],
+  })
+
+  it('非逐行边框模式（none/outline/three-line）：行高原样返回', () => {
+    expect(renderedRowHeight(row(8, 8), false, false)).toBe(8)
+    expect(renderedRowHeight(row(8, 8), true, false)).toBe(8)
+    expect(renderedRowHeight(row(6, 4), true, false)).toBe(6)
+  })
+
+  it('压缩行（height < NATURAL_H）：非末行渲染高 = height', () => {
+    // renderer 用 compactCellStyle 把内容压进 height − 2×0.2 的格内
+    expect(renderedRowHeight(row(6, 4), false, true)).toBe(6)
+  })
+
+  it('压缩行末行：多画 border-bottom，1px 边框比预留 0.2mm 宽 → +2×(1px−0.2mm)', () => {
+    expect(renderedRowHeight(row(6, 4), true, true)).toBeCloseTo(6 + SNAP_LAST, 9)
+  })
+
+  it('空白行（contentHeight=0）：没有内容行盒，末行也不会被撑高', () => {
+    expect(renderedRowHeight(row(6, 0), true, true)).toBe(6)
+  })
+
+  it('未压缩行（height ≥ NATURAL_H）：contentHeight + 边框，末行多 1px', () => {
+    // auto 行高下 height === contentHeight（如多行文本行），DOM = content + border
+    expect(renderedRowHeight(row(11, 11), false, true)).toBeCloseTo(11 + PX_MM, 9)
+    expect(renderedRowHeight(row(11, 11), true, true)).toBeCloseTo(11 + 2 * PX_MM, 9)
+  })
+
+  it('未压缩行内容矮于 tr height：以 height 为准（DOM tr 高度下限）', () => {
+    expect(renderedRowHeight(row(NATURAL + 0.5, 6.68), true, true)).toBe(NATURAL + 0.5)
+    // 末行 +2px 仍顶不到 height → 仍是 height
+    expect(renderedRowHeight(row(8, 7.0), true, true)).toBe(8)
+  })
+})
+
+describe('sliceTable —— 返回真实渲染高（与 DOM 一致）', () => {
+  function mkRenderModel(): Model {
+    return {
+      control: { id: 't', type: 'table', options: { borders: 'all' } } as Model['control'],
+      columns: [],
+      columnWidths: [],
+      // 单行文本：压缩行，高 6.68（< NATURAL_H）
+      headerRows: [{ kind: 'header', height: 6.68, contentHeight: 6.68, cells: [] }],
+      // 两行数据：一条压缩单行 + 一条未压缩双行
+      rows: [
+        { kind: 'data', height: 6.68, contentHeight: 6.68, dataIndex: 0, cells: [] },
+        { kind: 'data', height: 11, contentHeight: 11, dataIndex: 1, cells: [] },
+      ] as Model['rows'],
+      footerRows: [],
+      dataRows: [{}, {}],
+      warnings: [],
+      isLayoutGrid: false,
+    } as Model
+  }
+
+  it('逐行按渲染高累加：压缩行 = height，未压缩行 +1px，末行 +2px', () => {
+    const slice = sliceTable(mkRenderModel(), { avail: 100, start: 0 })
+    expect(slice.isLast).toBe(true)
+    // 表头 6.68（压缩、非末行）+ 数据行1 6.68 + 数据行2（末行）11 + 2px
+    expect(slice.height).toBeCloseTo(6.68 + 6.68 + 11 + 2 * PX_MM, 9)
+    // 预算仍按 height + 0.2mm/行（保守），但返回高是 DOM 事实
+    expect(slice.height).toBeLessThan(6.68 + 6.68 + 11 + 3 * 0.2 + 0.1)
+  })
+
+  it('borders=none：不修正边框吸附，高度 = 行高之和', () => {
+    const model = mkRenderModel()
+    model.control.options = { ...model.control.options, borders: 'none' }
+    const slice = sliceTable(model, { avail: 100, start: 0 })
+    expect(slice.height).toBeCloseTo(6.68 + 6.68 + 11, 9)
+  })
+
+  it('非末片：本片末行也有 border-bottom（tr:last-child）→ 按末行计', () => {
+    // 表头 6.68+0.2 → 预算 7.02：放得下压缩行（6.88），放不下 11mm 的多行行
+    const slice = sliceTable(mkRenderModel(), { avail: 13.9, start: 0 })
+    expect(slice.isLast).toBe(false)
+    expect(slice.rows).toHaveLength(1)
+    // 表头 + 1 数据行，数据行是本片末行：6.68 + 6.68 + SNAP_LAST
+    expect(slice.height).toBeCloseTo(6.68 + 6.68 + SNAP_LAST, 9)
   })
 })
 
@@ -878,7 +1033,7 @@ describe('sliceTable —— P0-2 fixBottomRows 按纸张补空行', () => {
     } as unknown as TableControl
   }
 
-  it('fill 模式：中间页数据行 + 补空行填满至 avail', () => {
+  it('fill 模式：中间页被数据行填满，剩余不足一行时保留自然留白（数据行原样保留）', () => {
     const control = baseControl({ fixBottomRows: 'fill' })
     const items = Array.from({ length: 20 }, (_, i) => ({ amount: 10 + i, name: `n${i}` }))
     const ctx: EvalContext = {
@@ -888,13 +1043,14 @@ describe('sliceTable —— P0-2 fixBottomRows 按纸张补空行', () => {
       pageCount: 3,
     }
     const model = buildTableModel({ control, ctx, measurer: createCjkMeasurer() })
-    // avail 设很小 30mm：循环只放下 0-1 数据行，剩余预算大 → 触发补空
-    const slice = sliceTable(model, { avail: 30, start: 0 })
+    // avail 100mm：数据行贪心填到页底，剩余 < blankH（不足一整行）→ 不补空也不替换数据行
+    const slice = sliceTable(model, { avail: 100, start: 0 })
     const dataCount = slice.rows.filter((r) => r.kind === 'data').length
-    const blankCount = slice.rows.filter((r) => r.kind === 'blank').length
-    expect(dataCount).toBeGreaterThanOrEqual(0)
+    expect(dataCount).toBeGreaterThan(0)
     expect(slice.isLast).toBe(false)
-    expect(blankCount).toBeGreaterThan(0)
+    expect(slice.rows.filter((r) => r.kind === 'blank').length).toBe(0)
+    // 所有放下的数据行连续消费，nextStart 指向下一行（不跳过）
+    expect(slice.nextStart).toBe(dataCount)
   })
 
   it('末页也补空：单页凭证场景下 fill 模式按可用空间补空', () => {
@@ -1020,11 +1176,11 @@ describe('sliceTable —— P0-2 fixBottomRows 按纸张补空行', () => {
     expect(slice.rows.filter((r) => r.kind === 'blank').length).toBe(0)
   })
 
-  // ★ 修复回归：fill 让位不能让数据行归到下一页（这是与 { min: N } 模式的关键差异）。
-  // 之前 fill 让位会让 picked.pop() + i++，把让出行推到下一页，
-  // 触发 paginateFlowTable 的 trial.isLast=false → fallback → 补空到页底，
-  // 把下方控件挤出本页产生空白页。现在 fill 让位改为就地替换为同高 blank 行。
-  it('fill 让位：让出数据行就地替换为 blank 行（不丢数据、isLast 不变、nextStart 不变）', () => {
+  // ★ 回归：剩余预算不足一整行 blank 时，绝不能让位（把数据行换成 blank）。
+  // 旧实现 fill 模式会把页尾数据行原地替换成同高 blank 行，i 未回退，
+  // 下一页从被替换行的后一行开始 → 该数据行永久丢失（YiFu 报告：上页空两行、下页跳过一行）。
+  // 现语义：放不下一整行 blank 就保留 < blankH 的自然留白，数据行原样保留。
+  it('fill 紧预算：不替换数据行（不丢行、不补 blank、nextStart 正常推进）', () => {
     const control = baseControl({ fixBottomRows: 'fill' })
     const items = Array.from({ length: 3 }, (_, i) => ({ amount: i, name: `n${i}` }))
     const ctx: EvalContext = {
@@ -1036,39 +1192,36 @@ describe('sliceTable —— P0-2 fixBottomRows 按纸张补空行', () => {
     }
     const model = buildTableModel({ control, ctx, measurer: createCjkMeasurer() })
     // 实测行高 6.69mm。avail=30mm：3 数据(≈23) + header(≈5) = ≈28，remain ≈ 2 < blankH(6.69)
-    // → 触发 fill 让位 while（minDataKeep=1，dataCount=3>1）
     const slice = sliceTable(model, { avail: 30, start: 0 })
-    // ★ 关键不变量：
-    expect(slice.isLast).toBe(true)             // 让位没改 i（fill 模式），isLast 不变 false
-    expect(slice.nextStart).toBe(3)             // 不让到下一页
-    const dataCount = slice.rows.filter((r) => r.kind === 'data').length
-    const blankCount = slice.rows.filter((r) => r.kind === 'blank').length
-    expect(dataCount).toBeGreaterThanOrEqual(1) // fill minDataKeep=1：至少保留 1 行（实测剩 2）
-    expect(blankCount).toBeGreaterThan(0)       // 让位替换 + 补空（实测 2 blank）
+    expect(slice.isLast).toBe(true)
+    expect(slice.nextStart).toBe(3) // 三行全部被消费，数据行不会回流到下一页
+    expect(slice.rows.filter((r) => r.kind === 'data').length).toBe(3)
+    expect(slice.rows.filter((r) => r.kind === 'blank').length).toBe(0)
   })
 
-  it('fill 让位：2 数据行 + 紧 avail，触发让位后保留 ≥1 数据行', () => {
+  it('fill 紧预算 + 多行数据：最后一行不被换成 blank，nextStart 指向下一行', () => {
     const control = baseControl({ fixBottomRows: 'fill' })
-    const items = Array.from({ length: 2 }, (_, i) => ({ amount: i, name: `n${i}` }))
+    const items = Array.from({ length: 20 }, (_, i) => ({ amount: i, name: `n${i}` }))
     const ctx: EvalContext = {
       rows: items,
       data: { items },
       pageIndex: 1,
-      pageCount: 1,
+      pageCount: 3,
       measure: { width: 80, text: () => ({ width: 0, height: 8 }) },
     }
     const model = buildTableModel({ control, ctx, measurer: createCjkMeasurer() })
-    // 实测行高 6.69mm。avail=26mm：header(≈5) + 2 数据(≈15) = ≈20，remain ≈ 6 < blankH(6.69)
-    // → 触发 fill 让位：dataCount=2>minDataKeep(1) → pop 1，dataCount=1，minDataKeep=1 → 终止
-    const slice = sliceTable(model, { avail: 26, start: 0 })
-    // fill minDataKeep=1 兜底：保留 1 数据行，避免出"全 blank 无数据"退化页
-    expect(slice.rows.filter((r) => r.kind === 'data').length).toBeGreaterThanOrEqual(1)
-    expect(slice.rows.filter((r) => r.kind === 'blank').length).toBeGreaterThan(0)
+    // avail=30mm：只放得下 ~3 行，remain < blankH → 不补空，但也不能替换掉任何数据行
+    const slice = sliceTable(model, { avail: 30, start: 0 })
+    expect(slice.isLast).toBe(false)
+    const dataCount = slice.rows.filter((r) => r.kind === 'data').length
+    expect(dataCount).toBeGreaterThan(0)
+    expect(slice.rows.filter((r) => r.kind === 'blank').length).toBe(0)
+    // 本片放下的数据行 = 0..dataCount-1，nextStart 必须是 dataCount（下一行不被跳过）
+    expect(slice.nextStart).toBe(dataCount)
   })
 
-  // 回归：{ count: N } 模式不走让位（minDataKeep=∞）—— 即使 remainBudget < blankH，
-//   数据行原样保留，只把 blank 裁剪到能放下的最多行数；不触发让位 i++ 路径。
-  it('{ count: 2 } 不让位：紧 avail 时数据行原样保留（nextStart === 数据行数）', () => {
+  // 回归：{ count: N } 模式 —— 即使 remainBudget < blankH，也不补空、不动数据行。
+  it('{ count: 2 } 紧 avail：数据行原样保留（nextStart === 数据行数）', () => {
     const control = baseControl({ fixBottomRows: { count: 2 } })
     const items = Array.from({ length: 3 }, (_, i) => ({ amount: i, name: `n${i}` }))
     const ctx: EvalContext = {
@@ -1080,7 +1233,7 @@ describe('sliceTable —— P0-2 fixBottomRows 按纸张补空行', () => {
     }
     const model = buildTableModel({ control, ctx, measurer: createCjkMeasurer() })
     // 行高实测 6.69mm。avail=30mm：3 数据(≈23) + header(≈5) = ≈28，remain ≈ 2 < blankH(6.69)
-    // → count 模式：minDataKeep=∞ → 让位 while 不触发，数据行不归到下一页
+    // → 放不下一整行 blank，数据行原样保留
     const slice = sliceTable(model, { avail: 30, start: 0 })
     const dataInSlice = slice.rows.filter((r) => r.kind === 'data').length
     // 数据行不丢：nextStart 与数据行数一致（不向下一页让位）

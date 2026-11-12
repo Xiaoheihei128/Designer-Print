@@ -20,15 +20,22 @@ import {
   NCollapseItem,
   NTooltip,
 } from 'naive-ui'
-import type { TableColumn, TableControl, TableOptions, TableCellStyle, CellFormat, CellFormatKind, TableStylePreset } from '@op/types/control'
+import type { DynamicColumnsSpec, TableColumn, TableControl, TableOptions, TableCellStyle, CellFormat, CellFormatKind, TableStylePreset } from '@op/types/control'
 import { useDesignerStore } from '@op/design/stores/designer'
 import { useFieldCatalogStore } from '@op/design/stores/fieldCatalog'
 import {
   addTableColumn,
+  ensureColumnIds,
+  headerRowsOf,
+  isDataTable,
   moveTableColumn,
   removeTableColumn,
   setGridRows,
 } from '@op/core/layout-engine/table-cells'
+import {
+  checkDynamicColumnsConfig,
+  normalizeDynamicRangeIds,
+} from '@op/core/layout-engine/dynamic-columns'
 import {
   formatKindOptions,
   datePatternOptions,
@@ -154,7 +161,7 @@ function applyGrid(fn: (c: TableControl) => TableControl): void {
 /* ----------------------------- 网格结构（行） ----------------------------- */
 
 function setHeaderRows(v: number | null): void {
-  applyGrid((c) => setGridRows(c, { headerRows: v ?? 0 }))
+  applyGrid((c) => clampDynamicBandRows(setGridRows(c, { headerRows: v ?? 0 })))
 }
 function setDesignRows(v: number | null): void {
   applyGrid((c) => setGridRows(c, { designRows: v ?? 0 }))
@@ -165,14 +172,200 @@ function setStaticRows(v: number | null): void {
 
 /* ------------------------------- 列管理 ------------------------------- */
 
+/** 列增删 / 移动后自愈动态列替换范围（范围彻底失效则关闭动态列） */
+function healDynamicRange(c: TableControl): TableControl {
+  if (!c.dynamicColumns) return c
+  const ids = normalizeDynamicRangeIds(c)
+  if (!ids?.length) return { ...c, dynamicColumns: undefined }
+  const spec = c.dynamicColumns
+  const same =
+    spec.columnId === ids[0] &&
+    (spec.columnIds?.length ?? 0) === ids.length &&
+    ids.every((id, i) => spec.columnIds?.[i] === id)
+  return same ? c : { ...c, dynamicColumns: { ...spec, columnId: ids[0]!, columnIds: ids } }
+}
+
 function addColumn(): void {
-  applyGrid((c) => addTableColumn(c))
+  applyGrid((c) => healDynamicRange(addTableColumn(c)))
 }
 function removeColumn(index: number): void {
-  applyGrid((c) => removeTableColumn(c, index))
+  const c = control.value
+  if (!c) return
+  store.updateControl(c.id, healDynamicRange(removeTableColumn(c, index)))
 }
 function moveColumn(index: number, dir: -1 | 1): void {
-  applyGrid((c) => moveTableColumn(c, index, index + dir))
+  applyGrid((c) => healDynamicRange(moveTableColumn(c, index, index + dir)))
+}
+
+/* --------------------------- 动态列（行转列） --------------------------- */
+
+const dynamicSpec = computed(() => control.value?.dynamicColumns ?? null)
+const headerRowCount = computed(() => (control.value ? headerRowsOf(control.value) : 1))
+
+const dynamicColumnOptions = computed(() =>
+  (control.value?.columns ?? []).map((c, i) => ({
+    label: `第 ${i + 1} 列 · ${c.title || '（无标题）'}`,
+    value: c.id ?? '',
+  })),
+)
+
+/** 当前替换范围（columnIds，兼容旧模板的单个 columnId） */
+const dynamicRangeIds = computed<string[]>(() => {
+  const s = dynamicSpec.value
+  if (!s) return []
+  return (s.columnIds?.length ? s.columnIds : [s.columnId]).filter(Boolean)
+})
+const dynamicStartIndex = computed(() => {
+  const cols = control.value?.columns ?? []
+  const i = cols.findIndex((c) => c.id === dynamicRangeIds.value[0])
+  return i >= 0 ? i : 0
+})
+const dynamicColumnCount = computed(() => Math.max(1, dynamicRangeIds.value.length))
+const dynamicRangeMax = computed(() =>
+  Math.max(1, (control.value?.columns.length ?? 1) - dynamicStartIndex.value),
+)
+const dynamicRangeLabel = computed(() => {
+  const cols = control.value?.columns ?? []
+  if (!dynamicRangeIds.value.length) return '—'
+  const width = dynamicRangeIds.value.reduce(
+    (sum, id) => sum + (cols.find((c) => c.id === id)?.width ?? 0),
+    0,
+  )
+  const start = dynamicStartIndex.value + 1
+  const end = dynamicStartIndex.value + dynamicRangeIds.value.length
+  return start === end ? `第 ${start} 列（${width}mm）` : `第 ${start}–${end} 列（共 ${width}mm）`
+})
+
+/** 配置级校验（与运行期物化器共用同一检查器） */
+const dynamicIssues = computed(() =>
+  control.value?.dynamicColumns ? checkDynamicColumnsConfig(control.value) : [],
+)
+
+/** 分带预览：静态表头只在第 1 页 / 动态表头每页重复 / 固定尾行只在最后一页 */
+const dynamicBandInfo = computed(() => {
+  const c = control.value
+  const s = dynamicSpec.value
+  if (!c || !s) return null
+  const H = headerRowsOf(c)
+  const hasReq = Boolean(s.requirementField?.trim()) && (s.requirementRow ?? 1) >= 0
+  const bandRows = hasReq ? 2 : 1
+  return {
+    staticHeaderRows: Math.max(0, H - bandRows),
+    bandRows,
+    staticFooterRows: isDataTable(c) ? Math.max(0, c.staticRows ?? 0) : 0,
+  }
+})
+
+function setDynamicRange(startIndex: number, count: number): void {
+  const c = control.value
+  if (!c) return
+  const ids = c.columns
+    .slice(startIndex, startIndex + count)
+    .map((col) => col.id)
+    .filter((id): id is string => Boolean(id))
+  if (!ids.length) return
+  patchDynamic({ columnId: ids[0]!, columnIds: ids })
+}
+
+function setDynamicStart(id: string | null): void {
+  const c = control.value
+  if (!c || !id) return
+  const idx = c.columns.findIndex((col) => col.id === id)
+  if (idx < 0) return
+  const count = Math.min(dynamicColumnCount.value, c.columns.length - idx)
+  setDynamicRange(idx, count)
+}
+
+function setDynamicCount(v: number | null): void {
+  const count = Math.min(dynamicRangeMax.value, Math.max(1, Math.trunc(v ?? 1)))
+  setDynamicRange(dynamicStartIndex.value, count)
+}
+
+/** 开启：补列 id + 至少 2 行表头（key 行 + 要求行），默认替换最后一列 */
+function setDynamicColumns(on: boolean): void {
+  const c = control.value
+  if (!c) return
+  if (!on) {
+    patch({ dynamicColumns: undefined })
+    return
+  }
+  let next = ensureColumnIds(c)
+  if (headerRowsOf(next) < 2) next = setGridRows(next, { headerRows: 2 })
+  const col = next.columns[next.columns.length - 1]
+  const headerRow = Math.max(0, headerRowsOf(next) - 2)
+  store.updateControl(c.id, {
+    ...next,
+    dynamicColumns: {
+      columnId: col?.id ?? '',
+      columnIds: col?.id ? [col.id] : [],
+      field: 'resultValue',
+      keyField: 'standard',
+      valueField: 'testResult',
+      requirementField: 'standardRequirement',
+      headerRow,
+      requirementRow: headerRow + 1,
+      maxColumns: 64,
+    },
+  })
+}
+
+function patchDynamic(p: Partial<DynamicColumnsSpec>): void {
+  const c = control.value
+  if (!c?.dynamicColumns) return
+  patch({ dynamicColumns: { ...c.dynamicColumns, ...p } })
+}
+
+/** 表头行数变化后把动态表头行 / 要求行夹回「表头最后 1~2 行」 */
+function clampDynamicBandRows(c: TableControl): TableControl {
+  const spec = c.dynamicColumns
+  if (!spec) return c
+  const H = headerRowsOf(c)
+  const hasReq = Boolean(spec.requirementField?.trim()) && (spec.requirementRow ?? 1) >= 0
+  const bandRows = hasReq ? 2 : 1
+  if (H < bandRows) return c
+  const headerRow = H - bandRows
+  const requirementRow = hasReq ? headerRow + 1 : -1
+  if (spec.headerRow === headerRow && spec.requirementRow === requirementRow) return c
+  return { ...c, dynamicColumns: { ...spec, headerRow, requirementRow } }
+}
+
+function setDynamicHeaderRow(v: number | null): void {
+  const c = control.value
+  if (!c) return
+  const H = headerRowsOf(c)
+  const headerRow = Math.min(Math.max(1, Math.trunc(v ?? 1)), Math.max(1, H)) - 1
+  const spec = c.dynamicColumns
+  const hasReq = Boolean(spec?.requirementField?.trim()) && (spec?.requirementRow ?? 1) >= 0
+  patchDynamic({
+    headerRow,
+    ...(hasReq && headerRow + 1 < H ? { requirementRow: headerRow + 1 } : {}),
+  })
+}
+
+/** UI 1-based；0 = 不生成要求行（存 -1） */
+const dynamicRequirementRow = computed(() => {
+  const s = dynamicSpec.value
+  if (!s?.requirementField?.trim()) return 0
+  const r = s.requirementRow ?? 1
+  return r < 0 ? 0 : r + 1
+})
+
+function setDynamicRequirementRow(v: number | null): void {
+  const c = control.value
+  if (!c) return
+  const n = Math.trunc(v ?? 0)
+  if (n <= 0) {
+    patchDynamic({ requirementRow: -1 })
+    return
+  }
+  const H = headerRowsOf(c)
+  const headerRow = c.dynamicColumns?.headerRow ?? 0
+  const row = Math.min(Math.max(1, n), Math.max(1, H)) - 1
+  patchDynamic({ requirementRow: row > headerRow ? row : headerRow + 1 })
+}
+
+function isDynamicColumn(col: TableColumn): boolean {
+  return Boolean(col.id && dynamicRangeIds.value.includes(col.id))
 }
 
 /** 列「字段」的变量选择弹窗（数据列字段应为明细数组字段，弹窗展示全部字段 + 类型 + 示例值） */
@@ -658,6 +851,144 @@ function patchGroupBy(v: string | null): void {
   </div>
 
   <div v-if="control" class="props-section">
+    <div class="props-title">动态列（行转列）</div>
+    <div class="props-row">
+      <span class="props-label" style="min-width: 88px">启用</span>
+      <NSwitch size="small" :value="Boolean(dynamicSpec)" @update:value="setDynamicColumns" />
+    </div>
+
+    <template v-if="dynamicSpec">
+      <div class="props-row">
+        <span class="props-label" style="min-width: 88px">起始列</span>
+        <NSelect
+          size="small"
+          class="flex-1"
+          :value="dynamicRangeIds[0] ?? ''"
+          :options="dynamicColumnOptions"
+          @update:value="setDynamicStart"
+        />
+      </div>
+      <div class="props-row">
+        <span class="props-label" style="min-width: 88px">替换列数</span>
+        <NInputNumber
+          size="small"
+          button-placement="both"
+          :value="dynamicColumnCount"
+          :min="1"
+          :max="dynamicRangeMax"
+          @update:value="setDynamicCount"
+        />
+      </div>
+      <div class="props-tip">
+        替换范围：{{ dynamicRangeLabel }} → 展开为 N 列（N = key 去重数量，宽度按范围总宽均分）
+      </div>
+      <div class="props-row">
+        <span class="props-label" style="min-width: 88px">数组字段</span>
+        <NInput
+          size="small"
+          :value="dynamicSpec.field"
+          placeholder="resultValue 或 testCondition[].testContent"
+          @update:value="patchDynamic({ field: $event })"
+        />
+      </div>
+      <div class="props-row">
+        <span class="props-label" style="min-width: 88px">列名 key</span>
+        <NInput
+          size="small"
+          :value="dynamicSpec.keyField"
+          placeholder="standard"
+          @update:value="patchDynamic({ keyField: $event })"
+        />
+      </div>
+      <div class="props-row">
+        <span class="props-label" style="min-width: 88px">值字段</span>
+        <NInput
+          size="small"
+          :value="dynamicSpec.valueField"
+          placeholder="testResult"
+          @update:value="patchDynamic({ valueField: $event })"
+        />
+      </div>
+      <div class="props-row">
+        <span class="props-label" style="min-width: 88px">要求字段</span>
+        <NInput
+          size="small"
+          :value="dynamicSpec.requirementField ?? ''"
+          placeholder="standardRequirement（可空）"
+          @update:value="patchDynamic({ requirementField: $event || undefined })"
+        />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div class="props-row">
+          <span class="props-label">表头行</span>
+          <NInputNumber
+            size="small"
+            button-placement="both"
+            :value="(dynamicSpec.headerRow ?? 0) + 1"
+            :min="1"
+            :max="Math.max(1, headerRowCount)"
+            @update:value="setDynamicHeaderRow"
+          />
+        </div>
+        <div class="props-row">
+          <span class="props-label">要求行</span>
+          <NInputNumber
+            size="small"
+            button-placement="both"
+            :value="dynamicRequirementRow"
+            :min="0"
+            :max="Math.max(1, headerRowCount)"
+            @update:value="setDynamicRequirementRow"
+          />
+        </div>
+      </div>
+      <div class="props-row">
+        <span class="props-label" style="min-width: 88px">最大列数</span>
+        <NInputNumber
+          size="small"
+          button-placement="both"
+          :value="dynamicSpec.maxColumns ?? 64"
+          :min="1"
+          :max="500"
+          @update:value="(v: number | null) => patchDynamic({ maxColumns: v ?? 64 })"
+        />
+      </div>
+      <div class="props-tip">
+        数据契约：数据源 <code>{{ control?.dataSource || '（内嵌 data）' }}</code> 的每一行要有数组
+        <code>{{ dynamicSpec.field || 'resultValue' }}</code>，其元素含
+        <code>{{ dynamicSpec.keyField || 'standard' }}</code> /
+        <code>{{ dynamicSpec.valueField || 'testResult' }}</code>
+        <template v-if="dynamicSpec.requirementField">
+          / <code>{{ dynamicSpec.requirementField }}</code>
+        </template>
+        。「数组字段」是行对象上的数组（不是数据源本身）；替换范围内的原绑定会被动态列替换。
+        数组在子列表下时写嵌套路径：<code>testCondition[].testContent</code> —— 每个 <code>[]</code>
+        下钻一层，行粒度 = 最后一个 <code>[]</code> 所在层；父级字段在固定列用完整路径
+        （如 <code>{{ control?.dataSource || 'stabilityTestItems' }}[].itemSeq</code>），每行重复。
+      </div>
+      <div v-if="dynamicBandInfo" class="props-tip">
+        分带：静态表头 {{ dynamicBandInfo.staticHeaderRows }} 行（只在第 1 页） · 动态表头
+        {{ dynamicBandInfo.bandRows }} 行（每页重复） · 固定尾行 {{ dynamicBandInfo.staticFooterRows }} 行（只在最后一页）
+      </div>
+      <div
+        v-for="(issue, i) in dynamicIssues"
+        :key="`dyn-issue-${i}`"
+        class="props-tip"
+        style="color: #d03050"
+      >
+        ⚠ {{ issue.message }}
+      </div>
+      <div class="props-tip">
+        只有动态表头行（列名行 + 标准要求行）与数据行按 N 列展开；静态表头行与固定尾行保持原列布局。
+        列顺序 = key 首次出现顺序，要求值取首个非空；要求行填 0 = 不生成。
+      </div>
+    </template>
+    <div v-else class="props-tip">
+      启用后选择「起始列 + 替换列数」（可连续多列），填写行数据里的数组字段（如 <code>resultValue</code>）与 key / 值字段。适用于「检测标准」这类每个项目一组、需要摊成表头的场景。
+    </div>
+  </div>
+
+  <div v-if="control" class="props-section">
     <div class="props-title">
       行高
       <span class="props-title-tip">画布与打印一致（所见即所得）</span>
@@ -697,7 +1028,14 @@ function patchGroupBy(v: string | null): void {
     <div class="props-title">列配置（{{ control.columns.length }} 列）</div>
     <div v-for="(col, i) in control.columns" :key="i" class="mb-2 rounded border border-brand-border p-2">
       <div class="mb-1.5 flex items-center justify-between">
-        <span class="text-12px text-gray-500">列 {{ i + 1 }}</span>
+        <div class="flex items-center gap-1.5">
+          <span class="text-12px text-gray-500">列 {{ i + 1 }}</span>
+          <span
+            v-if="isDynamicColumn(col)"
+            class="rounded bg-emerald-100 px-1 text-11px text-emerald-700"
+            title="该列由动态列（行转列）在打印时展开为 N 列"
+          >动态列</span>
+        </div>
         <div class="flex items-center gap-1">
           <NButton text size="tiny" :disabled="i === 0" title="左移" @click="moveColumn(i, -1)">←</NButton>
           <NButton text size="tiny" :disabled="i === control.columns.length - 1" title="右移" @click="moveColumn(i, 1)">→</NButton>

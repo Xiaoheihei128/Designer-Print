@@ -163,6 +163,19 @@ export interface RenderRow {
   kind: RenderRowKind
   /** 行高（mm），已由 TableEngine 测量 */
   height: number
+  /**
+   * 内容高（mm）= 最大单元格文本/形态高 + 上下内边距，**不含单元格边框**。
+   *
+   * 行高来自两类来源：
+   * - `measureRowHeight`（数据/表头/尾行）：返回值 = contentHeight，边框由 renderer 的
+   *   `td { border-top }` 另行撑高；
+   * - 设计行高（布局网格 / `rowHeights`）：可能远大于 contentHeight，行高即渲染高。
+   *
+   * sliceTable 用 `max(height, contentHeight + 边框渲染宽)` 还原浏览器真实行高，
+   * 让「本片占高」与 DOM 一致（此前按行预扣 0.2mm，在行高压缩后反而高估）。
+   * 手写模型（测试）缺省时按 height 处理；补空行 contentHeight=0。
+   */
+  contentHeight?: number
   cells: RenderCell[]
   /** 数据行在原数组中的下标（供 striped 斑马纹判定） */
   dataIndex?: number
@@ -282,6 +295,13 @@ export type WarningCode =
   | 'DATASOURCE_AUTO_EXPANDED' // ★ 第十轮 v2:dataSource 被自动延伸(由列字段推断)
   | 'DATASOURCE_AUTO_FALLBACK' // ★ 第十轮 v2:自动展开走不通(老数据),降级回原 dataSource
   | 'DATASOURCE_PATH_BROKEN' // ★ 第十轮:dataSource 路径中间层 missing 字段或非数组
+  | 'DYNAMIC_COLUMNS_INVALID' // 动态列配置无效（占位列/dataSource/字段缺失，已跳过展开）
+  | 'DYNAMIC_COLUMNS_EMPTY' // 动态列未收集到任何列 key（退化为 1 个空列）
+  | 'DYNAMIC_COLUMNS_TRUNCATED' // 动态列数超过 maxColumns，被截断
+  | 'DYNAMIC_COLUMNS_CONFLICT' // 同一列 key 对应多条 requirement 且值不一致（取首个非空值）
+  | 'DYNAMIC_COLUMNS_SPAN_UNSUPPORTED' // 占位列存在不支持的 rowSpan / 跨带合并
+  | 'DYNAMIC_COLUMNS_NESTED_UNSUPPORTED' // 动态列只支持 body 顶层表格，labelgrid/zone 内表格已跳过
+  | 'DYNAMIC_COLUMNS_MULTI_FLOW_UNSUPPORTED' // 多数据表 + 分带：静态表头/尾行带可能被多流分页误排（信息级）
 
 export interface RenderWarning {
   code: WarningCode
@@ -321,6 +341,13 @@ export interface EvalContext {
    * 命名 `__` 前缀:内部用,不暴露给表达式本身。
    */
   __parentRows?: unknown[]
+  /**
+   * 动态列「嵌套数组下钻」生成的带内行：行对象已把祖先行字段平铺进来。
+   * 带 `[]` 的路径若首段就在本行上（如 `testPicture[]`），优先按本行做
+   * 老语义展开 —— 保证替换范围外的固定列取值和「原数据源行」完全一致；
+   * 首段不在本行上的路径（如 `stabilityTestItems[].itemSeq`）仍走父级链 sticky。
+   */
+  __rowFirstPaths?: boolean
 }
 
 /** 分页保护上限：防止死循环 / 恶意数据把浏览器打爆 */

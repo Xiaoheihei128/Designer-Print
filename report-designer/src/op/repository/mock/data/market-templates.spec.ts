@@ -16,6 +16,10 @@ function bodyControls(id: string): AnyControl[] {
   return body.components
 }
 
+function countOf(text: string, needle: string): number {
+  return text.split(needle).length - 1
+}
+
 describe('market-financial-report 模板', () => {
   it('在模板市场中存在且为 A4', () => {
     const t = findTemplate('market-financial-report')
@@ -137,5 +141,50 @@ describe('模板市场新增：简历 / 合同 / 文档', () => {
     const { html, pages } = await render({ template: tpl })
     expect(pages).toBeGreaterThanOrEqual(1)
     expect(html).toContain('张伟')
+  })
+})
+
+describe('模板市场：水质检验报告（动态列 · 单表分带）', () => {
+  const ID = 'market-water-quality-rowband'
+
+  it('条目存在且为 A4 报表：单表内嵌数据 + 连续 3 列替换范围', () => {
+    const t = findTemplate(ID)
+    expect(t.category).toBe('report')
+    expect(t.pageW).toBe(210)
+    expect(t.pageH).toBe(297)
+
+    const c = bodyControls(ID)
+    const tables = c.filter((x) => x.type === 'table') as TableControl[]
+    expect(tables).toHaveLength(1)
+    const [table] = tables
+    expect(table!.dataSource).toBeUndefined()
+    expect(table!.data).toHaveLength(5)
+    expect(table!.headerRows).toBe(7)
+    expect(table!.staticRows).toBe(4)
+    expect(table!.dynamicColumns?.columnIds).toEqual([
+      'wqrb-col-a',
+      'wqrb-col-b',
+      'wqrb-col-c',
+    ])
+  })
+
+  it('端到端渲染：meta/签字栏各 1 次，动态列头存在，无动态列告警', async () => {
+    const tpl = findTemplate(ID).build()
+    const { html, warnings } = await render({ template: tpl })
+
+    expect(html).toContain('色泽')
+    expect(html).toContain('无色透明')
+    expect(countOf(html, '报告编号')).toBe(1)
+    expect(countOf(html, '检验人')).toBe(1)
+    expect((html.match(/<tr class="is-data"/g) ?? []).length).toBe(5)
+    expect(warnings.filter((w) => w.code.startsWith('DYNAMIC_COLUMNS_'))).toEqual([])
+    expect(warnings.filter((w) => w.code === 'DATASOURCE_EMPTY')).toEqual([])
+  })
+
+  it('旧版三表动态列条目仍在（向后兼容）', () => {
+    const t = findTemplate('market-water-quality-dynamic')
+    expect(t.pageW).toBe(210)
+    const tables = bodyControls('market-water-quality-dynamic').filter((x) => x.type === 'table')
+    expect(tables).toHaveLength(3)
   })
 })

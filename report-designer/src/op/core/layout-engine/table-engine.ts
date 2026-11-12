@@ -131,6 +131,45 @@ export function sumRowHeights(rows: RenderRow[]): number {
   return rows.reduce((s, r) => s + r.height, 0)
 }
 
+/* ---------------------------- 渲染高（几何真理） ---------------------------- */
+
+/** 单元格边框 CSS 宽（mm）—— 与 tableCss `td { border-top: 0.2mm }` 一致 */
+const BORDER_CSS_MM = 0.2
+/**
+ * 浏览器实际使用的边框宽（mm）。
+ * Blink 把不足 1px 的可见边框吸附到 1 个 CSS px（0.2mm=0.756px → 1px），
+ * 因此「行高 + 内容边框」的真实占位比 0.2mm 略大。1px = 25.4/96 mm。
+ */
+const BORDER_RENDER_MM = 25.4 / 96
+
+/**
+ * 行在浏览器里的真实渲染高（仅 b-all / b-horizontal 的逐行边框模式需要修正）。
+ *
+ * 两种来源：
+ * - `height < NATURAL_H`：renderer 下发 compactCellStyle 缩小字号/行高/内边距，
+ *   把内容压进行高，非末行渲染高 = height；末行多一条 border-bottom，
+ *   还会被撑高 `2×渲染边框 − 2×CSS 边框`（≈0.129mm）。
+ * - `height ≥ NATURAL_H`：内容未压缩，渲染高 = max(height, contentHeight + 边框)。
+ *   contentHeight 不含边框，故多行文本行会比模型高约 1px/边。
+ *
+ * 预算（sliceTable 的 rowBorder=0.2/行）仍保持保守；本函数只用于返回给分页的
+ * 「实际占高」，让表格末底、下方静态表与 DOM 对齐。
+ */
+export function renderedRowHeight(row: RenderRow, isLastRow: boolean, rowBorders: boolean): number {
+  if (!rowBorders) return row.height
+  const content = row.contentHeight ?? row.height
+  if (row.height < NATURAL_H) {
+    // 压缩行：内容被 compactCellStyle 压到 (height − 2×0.2)，非末行渲染高 = height。
+    // 末行多一条 border-bottom，实际边框 1px×2 比预留的 0.2mm×2 宽 → 撑高 2×(1px−0.2mm)。
+    // 空行（contentHeight=0）没有内容可压，末行也不会被撑高。
+    return isLastRow && content > 0
+      ? row.height + Math.max(0, 2 * BORDER_RENDER_MM - 2 * BORDER_CSS_MM)
+      : row.height
+  }
+  const borders = BORDER_RENDER_MM + (isLastRow ? BORDER_RENDER_MM : 0)
+  return Math.max(row.height, content + borders)
+}
+
 /* ------------------------------ 数据行解析 ------------------------------ */
 
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -509,15 +548,28 @@ function resolveRows(
   // 「导入数据」场景：模板落地时显式把 dataSource 写成 "__embedded__"，
   // 引擎见此值直接吃 control.data，不再尝试解析业务数据。
   if (path === '__embedded__') {
-    if (embedded.length === 0) {
+    // 动态列嵌套数组下钻时,物化器会把「父级链」随行数据一起传下来(dataParents),
+    // 行内形如 `stabilityTestItems[].itemSeq` 的父级绝对路径靠它 sticky 解析。
+    const parents = Array.isArray(control.dataParents) ? control.dataParents : null
+    const rows: FlatRow[] = []
+    ;(control.data ?? []).forEach((item, i) => {
+      const rec = asRecord(item)
+      if (!rec) return
+      rows.push({
+        row: rec,
+        parentRows: parents?.[i] ?? [],
+        parentIndexes: [],
+        path: '__embedded__',
+      })
+    })
+    if (rows.length === 0) {
       warnings.push({
         code: 'DATASOURCE_EMPTY',
         message: '表格 dataSource="__embedded__" 但未提供内嵌数据',
         controlId: control.id,
       })
     }
-    // 内嵌数据没父级链,每个 leaf 配一个空 parentRows
-    return embedded.map((r) => ({ row: r, parentRows: [], parentIndexes: [], path: '__embedded__' }))
+    return rows
   }
 
   // ★ 第十轮 v2:dataSource 自动展开(由列字段推断最深 `[]` 链)
@@ -819,6 +871,14 @@ function layoutDesignRow(
 
 /* -------------------------------- 行高测量 ------------------------------- */
 
+/** 行测量结果 */
+interface MeasuredRowSize {
+  /** tr height（预算 / 切片用） */
+  height: number
+  /** 内容高（mm，含上下内边距，不含单元格边框）—— 见 RenderRow.contentHeight */
+  contentHeight: number
+}
+
 function measureRowHeight(
   { cells, geo }: BuiltRow,
   control: TableControl,
@@ -826,17 +886,34 @@ function measureRowHeight(
   naturalDims?: Map<string, NaturalCodeDims>,
   warnings?: RenderWarning[],
   isHeader = false,
-): number {
+): MeasuredRowSize {
   const mode = control.options?.rowHeightMode ?? 'auto'
   if (mode === 'fixed') {
     // ★ 2026-10-28 行高压缩：
     //   表头行 → max(NATURAL_H, rowHeight)：不压缩，保持可读
     //   数据/统计行 → max(MIN_ROW_HEIGHT_FIXED, rowHeight)：可压缩到 3mm
     //   行高 < NATURAL_H 时 renderer 通过 compactCellStyle 缩内容，td 不再撑高 tr height。
+    //   contentHeight 仍记录真实内容高（不含边框）：固定行高可能被内容撑破，
+    //   sliceTable 用它还原浏览器真实占高。
     const userH = control.options?.rowHeight ?? 8
-    return Math.max(isHeader ? NATURAL_H : MIN_ROW_HEIGHT_FIXED, userH)
+    return {
+      height: Math.max(isHeader ? NATURAL_H : MIN_ROW_HEIGHT_FIXED, userH),
+      contentHeight: measureRowContentHeight({ cells, geo }, measurer, naturalDims, warnings, control.id),
+    }
   }
 
+  const contentHeight = measureRowContentHeight({ cells, geo }, measurer, naturalDims, warnings, control.id)
+  return { height: Math.max(MIN_ROW_HEIGHT, contentHeight), contentHeight }
+}
+
+/** 真实内容高（不含单元格边框）= max(文本高, 段级形态高) + 上下内边距 */
+function measureRowContentHeight(
+  { cells, geo }: BuiltRow,
+  measurer: TextMeasurer,
+  naturalDims?: Map<string, NaturalCodeDims>,
+  warnings?: RenderWarning[],
+  controlId?: string,
+): number {
   let maxH = 0
   for (let i = 0; i < cells.length; i++) {
     const cell = cells[i]!
@@ -866,7 +943,7 @@ function measureRowHeight(
       //   userWidth > colWidth → 静默 clamp(避免 CSS 隐式压缩导致 Bug A 复发)
       if (naturalDims && p.meta?.field) {
         const computedH = computePartHeightFromNaturalDims(
-          p, avail, geo.widths[i] ?? 0, naturalDims, warnings, control.id,
+          p, avail, geo.widths[i] ?? 0, naturalDims, warnings, controlId,
         )
         if (computedH !== undefined) {
           if (computedH > cellPartH) cellPartH = computedH
@@ -881,7 +958,7 @@ function measureRowHeight(
     const effectiveH = Math.max(heightMm, cellPartH)
     if (effectiveH > maxH) maxH = effectiveH
   }
-  return Math.max(MIN_ROW_HEIGHT, maxH + CELL_PADDING_Y * 2)
+  return maxH + CELL_PADDING_Y * 2
 }
 
 /**
@@ -901,7 +978,7 @@ function computePartHeightFromNaturalDims(
   rawColWidthMm: number,
   naturalDims: Map<string, NaturalCodeDims>,
   warnings: RenderWarning[] | undefined,
-  controlId: string,
+  controlId: string | undefined,
 ): number | undefined {
   if (part.kind === 'image') {
     // image 暂无 aspect 概念(走 fitMode),PR-C 才接入。返回 undefined 让 caller 走 defaultDisplayForFormat
@@ -1050,9 +1127,11 @@ export function buildTableModel({
         'header',
       )
     })
+    const measured = measureRowHeight(built, control, measurer, naturalDims, warnings, true)
     headerRows.push({
       kind: 'header',
-      height: measureRowHeight(built, control, measurer, naturalDims, warnings, true) * HEADER_ROW_FACTOR,
+      height: measured.height * HEADER_ROW_FACTOR,
+      contentHeight: measured.contentHeight,
       cells: built.cells,
     })
   }
@@ -1073,9 +1152,13 @@ export function buildTableModel({
         'static',
       )
     })
+    // 即使行高来自设计网格（rowHeights / designRowHeights），也要测一次内容高：
+    // 渲染时 td 边框可能把行撑高，sliceTable 需要 contentHeight 还原真实占高。
+    const measured = measureRowHeight(built, control, measurer, naturalDims, warnings)
     return {
       kind: 'static',
-      height: height ?? measureRowHeight(built, control, measurer, naturalDims, warnings),
+      height: height ?? measured.height,
+      contentHeight: measured.contentHeight,
       cells: built.cells,
     }
   }
@@ -1126,6 +1209,12 @@ export function buildTableModel({
 
   const dataRows = flatRows.map((fr) => fr.row as Record<string, unknown>)
   const parentRowsList: unknown[][] = flatRows.map((fr) => fr.parentRows)
+  // 动态列「嵌套数组下钻」带：行对象已平铺祖先字段（见 dynamic-columns.ts），
+  // 标记后带 [] 的路径若首段在本行上，按「原数据源行」的老语义展开
+  const rowFirstPaths =
+    control.dataSource === '__embedded__' &&
+    Array.isArray(control.dataParents) &&
+    control.dataParents.length > 0
 
   const plans = planRows({ control, rows: dataRows, parentRowsList, ctx })
 
@@ -1148,15 +1237,17 @@ export function buildTableModel({
       const cells: RenderCell[] = [
         { text, align: 'left', colSpan: colCount, bold: true, background: '#F5F7FA' },
       ]
+      const measured = measureRowHeight(
+        { cells, geo: { widths: [tableWidth], pads: [columnGeo.pads[0] ?? DEFAULT_CELL_PADDING] } },
+        control,
+        measurer,
+        naturalDims,
+        warnings,
+      )
       return {
         kind: 'group',
-        height: measureRowHeight(
-          { cells, geo: { widths: [tableWidth], pads: [columnGeo.pads[0] ?? DEFAULT_CELL_PADDING] } },
-          control,
-          measurer,
-          naturalDims,
-          warnings,
-        ),
+        height: measured.height,
+        contentHeight: measured.contentHeight,
         cells,
       }
     }
@@ -1165,9 +1256,11 @@ export function buildTableModel({
       const style =
         plan.kind === 'subtotal' ? control.options?.summaryRow?.subtotalStyle : undefined
       const cells = buildAggregateCells(plan.label ?? '小计', plan.aggregates ?? {}, style)
+      const measured = measureRowHeight({ cells, geo: columnGeo }, control, measurer, naturalDims, warnings)
       return {
         kind: plan.kind,
-        height: measureRowHeight({ cells, geo: columnGeo }, control, measurer, naturalDims, warnings),
+        height: measured.height,
+        contentHeight: measured.contentHeight,
         cells,
       }
     }
@@ -1180,6 +1273,7 @@ export function buildTableModel({
       row: plan.row,
       rowIndex: plan.dataIndex ?? 0,
       __parentRows: parentRowsList[plan.dataIndex ?? 0],
+      __rowFirstPaths: rowFirstPaths || undefined,
     }
     const built = buildRowFrom(template, templateSpan, (cell, col) => {
       const t = dataCellText(cell, col, rowCtx, errors, svgLookup)
@@ -1212,10 +1306,12 @@ export function buildTableModel({
     })
     // 仅纯 svg/image cell 触发行级 cantSplit;混排(text+svg)允许切
     const cantSplit = hasAnySvgCell && !hasAnyTextCell ? (true as const) : undefined
+    const measured = measureRowHeight(built, control, measurer, naturalDims, warnings)
     return {
       kind: 'data',
       dataIndex: plan.dataIndex,
-      height: measureRowHeight(built, control, measurer, naturalDims, warnings),
+      height: measured.height,
+      contentHeight: measured.contentHeight,
       cells: markedCells,
       cantSplit,
     }
@@ -1363,10 +1459,12 @@ function buildFooterRow(rowCells: TableCell[], spanRow: CellSpan[]): RenderRow {
         'static',
       )
     })
+    const measured = measureRowHeight(built, control, measurer, naturalDims, warnings)
     return {
       kind: fk === 'static' ? 'static' : fk === 'pageSubtotal' ? 'subtotal' : 'summary',
       footerKind: fk,
-      height: measureRowHeight(built, control, measurer, naturalDims, warnings),
+      height: measured.height,
+      contentHeight: measured.contentHeight,
       cells: built.cells,
     }
   }
@@ -1375,10 +1473,12 @@ function buildFooterRow(rowCells: TableCell[], spanRow: CellSpan[]): RenderRow {
   const summaryPlan = buildSummaryPlan(dataRows, control)
   if (summaryPlan) {
     const cells = buildAggregateCells(summaryLabel(control), summaryPlan.aggregates ?? {})
+    const measured = measureRowHeight({ cells, geo: columnGeo }, control, measurer, naturalDims, warnings)
     footerRows.push({
       kind: 'summary',
       footerKind: 'static',
-      height: measureRowHeight({ cells, geo: columnGeo }, control, measurer, naturalDims, warnings),
+      height: measured.height,
+      contentHeight: measured.contentHeight,
       cells,
     })
   }
@@ -1645,7 +1745,7 @@ export function sliceTable(model: TableModel, req: SliceRequest): SliceResult {
   /* ------------- P0-2 按纸张补空行 ------------- */
   // 语义：剩余预算够时按需补空，使表格块延展至页面可用区域。覆盖中间页 + 单页凭证两种场景。
   // 与 pageRows（数字）互斥：pageRows 优先；冲突时发 PAGE_ROWS_CONFLICT 警告
-  // 「让出数据行腾位置」循环保证「数据恰好填满但没给 blank 留位」时也能补空。
+  // 只在「剩余预算能放下整行 blank」时补空；放不下一整行时保留自然留白，绝不为填满而挤掉数据行。
   const fixBottomMode = opts.fixBottomRows
   const fixBottomActive = forcedRows === null && fixBottomMode && fixBottomMode !== 'off'
   if (forcedRows !== null && fixBottomMode && fixBottomMode !== 'off') {
@@ -1658,45 +1758,16 @@ export function sliceTable(model: TableModel, req: SliceRequest): SliceResult {
   if (fixBottomActive) {
     // 补空可用预算 = 总可用 - 表头 - 已用数据行 - 本页表尾预留 - 离页底留白
     const footerSum = sumRowHeights(footerRows) + footerRows.length * rowBorder
-    let remainBudget =
+    const remainBudget =
       req.avail - headerH - used - pageFooterH - footerSum - (opts.fixBottomMargin ?? 0)
     // blank 行高：取「MIN_ROW_HEIGHT」与「已 picked 数据行均高」中较大者，保证视觉与数据行一致
-    let blankH = Math.max(MIN_ROW_HEIGHT, avgDataRowHeight(picked))
-    // { count: N }：count 模式不走让位（按用户期望"严格 N 行，超出可用则裁剪"）；
-    //   minDataKeep = Infinity 让让位 while 永远不触发，数据行原样保留。
-    // fill 模式额外强制保留 1 行数据，避免让光 picked 出"全 blank 无数据"退化页。
-    const minDataKeep =
-      typeof fixBottomMode === 'object'
-        ? Number.POSITIVE_INFINITY // count 模式：永不让位
-        : fixBottomMode === 'fill'
-          ? 1
-          : 0
-    // 关键：while 循环把数据行塞满后，remain 常远小于 blankH（即使 remain > 0），
-    // 导致 0 个 blank 行、页面未填满。让出最后若干个数据行腾位置。
-    // - fill 模式：让出的数据行原地替换为同高 blank 行（视觉填满，数据完整保留，
-    //   不修改 i —— 让位不是"数据分页"，不会丢行也不会导致 isLast 变 false 把 trial 让掉）
-    // - { count: N } 模式：minDataKeep=∞ 永远不让位（数据完整保留，由"超出可用则裁剪"兜底）
-    while (
-      remainBudget > 0 &&
-      remainBudget < blankH &&
-      picked.length > 0 &&
-      picked[picked.length - 1]!.kind === 'data' &&
-      picked.filter((r) => r.kind === 'data').length > minDataKeep
-    ) {
-      const last = picked.pop()!
-      used -= last.height + rowBorder
-      if (fixBottomMode === 'fill') {
-        // fill：就地替换为同高 blank 行，picked 长度不变、dataCount 不变、isLast 不变
-        const replacement = buildBlankPlans(1, last.height, model.columnWidths)
-        picked.push(...replacement)
-        // 与补空 n>0 分支一致：blank 行需把 height+border 计回 used，
-        // 否则末尾 height 字段少算让位替换行的占用
-        used += replacement.reduce((s, r) => s + r.height + rowBorder, 0)
-      }
-      // count 模式：minDataKeep=∞ → 此分支不会进入
-      remainBudget += last.height + rowBorder
-      blankH = Math.max(MIN_ROW_HEIGHT, avgDataRowHeight(picked))
-    }
+    const blankH = Math.max(MIN_ROW_HEIGHT, avgDataRowHeight(picked))
+    // 注：这里曾用「让位」把页尾最后几个数据行替换成同高 blank 行，让页面视觉填满。
+    // 但被让出的数据行既不在本页渲染，也没有回退 i（nextStart 已越过它），
+    // 下一片从「被让出行的后一行」开始 → 该数据行永久丢失。
+    // 若改成 i-- 真让位，又会翻转 isLast/表尾（总计/大写）判定，可能多出一整页。
+    // 「填满页底」只是视觉诉求，不能让数据行做代价：剩余预算不足一行时就保留
+    // 这段 < blankH 的自然留白，数据行永远不被替换。
     if (remainBudget >= blankH) {
       let n = 0
       if (fixBottomMode === 'fill') {
@@ -1713,12 +1784,22 @@ export function sliceTable(model: TableModel, req: SliceRequest): SliceResult {
     }
   }
 
+  // 返回「浏览器真实渲染高」：逐行按 tr height + 边框吸附后的实际占高累加。
+  // 预算仍用 row.height + rowBorder（保守，宁少排一行），但 placed 高度 / skeleton.lastBottom
+  // 必须与 DOM 一致——否则下方静态表（如分带尾行）会按虚高的底边落位，留下 0.1~0.4mm 缝隙。
+  const renderedRows = [...headerRows, ...picked, ...footerRows]
+  const rowBorders = borders === 'all' || borders === 'horizontal'
+  let renderedHeight = 0
+  for (let k = 0; k < renderedRows.length; k++) {
+    renderedHeight += renderedRowHeight(renderedRows[k]!, k === renderedRows.length - 1, rowBorders)
+  }
+
   return {
     headerRows,
     rows: picked,
     footerRows,
     nextStart: i,
-    height: headerH + used + sumRowHeights(footerRows) + footerRows.length * rowBorder,
+    height: renderedHeight,
     isLast,
     warnings,
   }
