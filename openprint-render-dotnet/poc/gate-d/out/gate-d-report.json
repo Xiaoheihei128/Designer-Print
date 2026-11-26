@@ -1,0 +1,1365 @@
+{
+  "generatedAt": "2026-11-26T09:43:12.666Z",
+  "nodeDir": "/mnt/d/工作目录/260817/openprint-render-dotnet/poc/gate-d/out/node-png",
+  "csharpDir": "/mnt/d/工作目录/260817/openprint-render-dotnet/poc/gate-d/out/csharp-png",
+  "thresholds": {
+    "delta": 32,
+    "maxDeltaRatio": 0.05,
+    "minSsim": 0.97,
+    "maxPositionPx": 1,
+    "centroid": "informational"
+  },
+  "summary": {
+    "pages": 30,
+    "passed": 23,
+    "failed": 7,
+    "worstDeltaRatio": 0.08425614190130341,
+    "worstSsim": 0.9047070750812669,
+    "worstInkBBoxDiffPx": 2,
+    "diagnostics": {
+      "worstStructuralDeltaRatio1px": 0.020783660176165408,
+      "inkMassRatioMean": 0.9794249738291526,
+      "inkMassRatioMin": 0.950442202923123,
+      "inkMassRatioMax": 1.0047058028025595
+    },
+    "pass": false
+  },
+  "results": [
+    {
+      "case": "02",
+      "dpi": 192,
+      "index": 0,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 16288,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.004571665943923555,
+      "meanAbsDiff": 0.40646707729702497,
+      "ssim": 0.9958830247018314,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 151,
+          "top": 430,
+          "right": 1386,
+          "bottom": 1896,
+          "cx": 752.7837742638213,
+          "cy": 1088.4247672515635,
+          "count": 184534
+        },
+        "csharp": {
+          "left": 151,
+          "top": 430,
+          "right": 1386,
+          "bottom": 1896,
+          "cx": 753.8208382333726,
+          "cy": 1090.5999226882705,
+          "count": 183672
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 2.175155436706973,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0017665806391855877,
+        "toleratedDeltaRatio1px": 0.002805085304737967,
+        "inkMassNode": 27395017.012828827,
+        "inkMassCsharp": 27074644.97566223,
+        "inkMassRatio": 0.9883054631060616
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "02",
+      "dpi": 96,
+      "index": 0,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 8538,
+      "totalPixels": 891662,
+      "deltaRatio": 0.009575377216927491,
+      "meanAbsDiff": 0.6296275943126431,
+      "ssim": 0.9930296102048896,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 75,
+          "top": 215,
+          "right": 693,
+          "bottom": 948,
+          "cx": 372.0901914001509,
+          "cy": 537.6886194979036,
+          "count": 57001
+        },
+        "csharp": {
+          "left": 75,
+          "top": 215,
+          "right": 693,
+          "bottom": 948,
+          "cx": 371.82037951195605,
+          "cy": 536.9681406014774,
+          "count": 57126
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 0.7204788964261297,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0020826277221637794,
+        "toleratedDeltaRatio1px": 0.005343953201998067,
+        "inkMassNode": 6526862.870094299,
+        "inkMassCsharp": 6496978.899406433,
+        "inkMassRatio": 0.9954213883020596
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "03",
+      "dpi": 192,
+      "index": 0,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 113386,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.03182483513738434,
+      "meanAbsDiff": 2.670080446687989,
+      "ssim": 0.9758619275499625,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 151,
+          "top": 430,
+          "right": 1386,
+          "bottom": 1880,
+          "cx": 731.9685237279843,
+          "cy": 1166.2421477495107,
+          "count": 327040
+        },
+        "csharp": {
+          "left": 151,
+          "top": 430,
+          "right": 1386,
+          "bottom": 1880,
+          "cx": 732.4104286756265,
+          "cy": 1166.2318153700323,
+          "count": 324931
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 0.4419049476421151,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.012243127976052644,
+        "toleratedDeltaRatio1px": 0.0195817071613317,
+        "inkMassNode": 48184784.95371246,
+        "inkMassCsharp": 45838194.596824646,
+        "inkMassRatio": 0.9513001799397462
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "03",
+      "dpi": 192,
+      "index": 1,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 152406,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.042776849204912405,
+      "meanAbsDiff": 3.5583598923884625,
+      "ssim": 0.9678220038437556,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 151,
+          "top": 0,
+          "right": 1386,
+          "bottom": 1882,
+          "cx": 729.4857284911976,
+          "cy": 964.8555902578395,
+          "count": 428406
+        },
+        "csharp": {
+          "left": 151,
+          "top": 0,
+          "right": 1386,
+          "bottom": 1882,
+          "cx": 729.8068551802014,
+          "cy": 966.6604239202032,
+          "count": 425080
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 1.8048336623637624,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.016584919508871497,
+        "toleratedDeltaRatio1px": 0.02619192969604091,
+        "inkMassNode": 63291476.33407211,
+        "inkMassCsharp": 60300174.5962677,
+        "inkMassRatio": 0.9527376842654863
+      },
+      "pass": false,
+      "failures": [
+        "ssim 0.9678 < 0.97"
+      ]
+    },
+    {
+      "case": "03",
+      "dpi": 192,
+      "index": 2,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 78342,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.021988792569920132,
+      "meanAbsDiff": 1.8592060865729299,
+      "ssim": 0.9814374408686909,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 151,
+          "top": 0,
+          "right": 1386,
+          "bottom": 1915,
+          "cx": 739.6354228962699,
+          "cy": 763.0711501891559,
+          "count": 297638
+        },
+        "csharp": {
+          "left": 151,
+          "top": 0,
+          "right": 1386,
+          "bottom": 1915,
+          "cx": 740.138607439669,
+          "cy": 766.024945642494,
+          "count": 297567
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 2.9537954533381026,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.008330772156286533,
+        "toleratedDeltaRatio1px": 0.013658020413633601,
+        "inkMassNode": 44552502.6558609,
+        "inkMassCsharp": 42978723.84576416,
+        "inkMassRatio": 0.9646758606973629
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "03",
+      "dpi": 96,
+      "index": 0,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 56856,
+      "totalPixels": 891662,
+      "deltaRatio": 0.06376407203626486,
+      "meanAbsDiff": 5.361338339714675,
+      "ssim": 0.9297576410883834,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 75,
+          "top": 215,
+          "right": 693,
+          "bottom": 940,
+          "cx": 363.16397428889184,
+          "cy": 584.4644964279655,
+          "count": 106102
+        },
+        "csharp": {
+          "left": 75,
+          "top": 215,
+          "right": 693,
+          "bottom": 940,
+          "cx": 362.779825510931,
+          "cy": 584.7375817628392,
+          "count": 108087
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 0.38414877796083147,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.015607932153663608,
+        "toleratedDeltaRatio1px": 0.04600734358983561,
+        "inkMassNode": 11928874.230987549,
+        "inkMassCsharp": 11352257.795272827,
+        "inkMassRatio": 0.951662124644013
+      },
+      "pass": false,
+      "failures": [
+        "deltaRatio 6.38% > 5.0%",
+        "ssim 0.9298 < 0.97"
+      ]
+    },
+    {
+      "case": "03",
+      "dpi": 96,
+      "index": 1,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 75128,
+      "totalPixels": 891662,
+      "deltaRatio": 0.08425614190130341,
+      "meanAbsDiff": 7.160659906257453,
+      "ssim": 0.9047070750812669,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 75,
+          "top": 0,
+          "right": 693,
+          "bottom": 941,
+          "cx": 361.759015303679,
+          "cy": 484.71564177525534,
+          "count": 139901
+        },
+        "csharp": {
+          "left": 75,
+          "top": 0,
+          "right": 693,
+          "bottom": 941,
+          "cx": 361.4313380032548,
+          "cy": 484.38379678766006,
+          "count": 141330
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 0.33184498759527514,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.020783660176165408,
+        "toleratedDeltaRatio1px": 0.061323685432372356,
+        "inkMassNode": 15666449.03073883,
+        "inkMassCsharp": 14890054.32875824,
+        "inkMassRatio": 0.950442202923123
+      },
+      "pass": false,
+      "failures": [
+        "deltaRatio 8.43% > 5.0%",
+        "ssim 0.9047 < 0.97"
+      ]
+    },
+    {
+      "case": "03",
+      "dpi": 96,
+      "index": 2,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 39571,
+      "totalPixels": 891662,
+      "deltaRatio": 0.04437892385231175,
+      "meanAbsDiff": 3.6741609114963594,
+      "ssim": 0.9520116046388803,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 75,
+          "top": 0,
+          "right": 693,
+          "bottom": 957,
+          "cx": 366.5395005675369,
+          "cy": 381.1435558765865,
+          "count": 96910
+        },
+        "csharp": {
+          "left": 75,
+          "top": 0,
+          "right": 693,
+          "bottom": 957,
+          "cx": 366.2867341415338,
+          "cy": 379.5519287530767,
+          "count": 97913
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 1.5916271235097952,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.010607158317837925,
+        "toleratedDeltaRatio1px": 0.03162296924170818,
+        "inkMassNode": 10909742.563251495,
+        "inkMassCsharp": 10507722.492256165,
+        "inkMassRatio": 0.9631503613706248
+      },
+      "pass": false,
+      "failures": [
+        "ssim 0.9520 < 0.97"
+      ]
+    },
+    {
+      "case": "07",
+      "dpi": 192,
+      "index": 0,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 17480,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.004906232852393402,
+      "meanAbsDiff": 0.5636850823482742,
+      "ssim": 0.994931674491149,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 100,
+          "top": 76,
+          "right": 1474,
+          "bottom": 2209,
+          "cx": 761.2433741037537,
+          "cy": 1127.3402896105722,
+          "count": 177825
+        },
+        "csharp": {
+          "left": 100,
+          "top": 77,
+          "right": 1474,
+          "bottom": 2208,
+          "cx": 761.3677796165811,
+          "cy": 1135.8712686036658,
+          "count": 175839
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 8.53097899309364,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0020932885934296336,
+        "toleratedDeltaRatio1px": 0.0028129442589637688,
+        "inkMassNode": 30911588.326301575,
+        "inkMassCsharp": 30404680.996269226,
+        "inkMassRatio": 0.9836013819580717
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "07",
+      "dpi": 96,
+      "index": 0,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 9227,
+      "totalPixels": 891662,
+      "deltaRatio": 0.010348091541413675,
+      "meanAbsDiff": 0.8615555371130914,
+      "ssim": 0.9901644536743891,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 50,
+          "top": 38,
+          "right": 737,
+          "bottom": 1104,
+          "cx": 388.2132430874505,
+          "cy": 557.9952397776084,
+          "count": 53779
+        },
+        "csharp": {
+          "left": 50,
+          "top": 38,
+          "right": 737,
+          "bottom": 1103,
+          "cx": 388.7755905511811,
+          "cy": 561.7754226219353,
+          "count": 53594
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 3.7801828443268732,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0030830067895682447,
+        "toleratedDeltaRatio1px": 0.0051162884590797856,
+        "inkMassNode": 7664241.423713684,
+        "inkMassCsharp": 7550436.263122559,
+        "inkMassRatio": 0.9851511513926212
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "08",
+      "dpi": 192,
+      "index": 0,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 31976,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.008974925725865644,
+      "meanAbsDiff": 0.8834900680126997,
+      "ssim": 0.9919951163980455,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 102,
+          "top": 76,
+          "right": 1473,
+          "bottom": 2209,
+          "cx": 849.5954460571422,
+          "cy": 860.6053697993187,
+          "count": 185817
+        },
+        "csharp": {
+          "left": 102,
+          "top": 77,
+          "right": 1473,
+          "bottom": 2208,
+          "cx": 851.999641814373,
+          "cy": 864.2449826876947,
+          "count": 184262
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 3.63961288837595,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.00358536718858543,
+        "toleratedDeltaRatio1px": 0.0053895585372802125,
+        "inkMassNode": 32572854.056251526,
+        "inkMassCsharp": 31710504.23285675,
+        "inkMassRatio": 0.9735255061805286
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "08",
+      "dpi": 192,
+      "index": 1,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 36106,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.010134121474171406,
+      "meanAbsDiff": 1.0101790297840332,
+      "ssim": 0.9907377631751009,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 100,
+          "top": 76,
+          "right": 1491,
+          "bottom": 2209,
+          "cx": 890.2126246371324,
+          "cy": 965.9441499432033,
+          "count": 253536
+        },
+        "csharp": {
+          "left": 100,
+          "top": 77,
+          "right": 1492,
+          "bottom": 2208,
+          "cx": 890.2999301494801,
+          "cy": 964.4863073023729,
+          "count": 250535
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 1.4578426408304495,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.003864360063601394,
+        "toleratedDeltaRatio1px": 0.0062697614105700124,
+        "inkMassNode": 42767895.37807846,
+        "inkMassCsharp": 41658873.517375946,
+        "inkMassRatio": 0.9740688230996991
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "08",
+      "dpi": 192,
+      "index": 2,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 11674,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.0032766225582860744,
+      "meanAbsDiff": 0.35823994977754015,
+      "ssim": 0.9963686031934562,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 102,
+          "top": 76,
+          "right": 1464,
+          "bottom": 2208,
+          "cx": 763.8165281155159,
+          "cy": 412.710446945277,
+          "count": 106098
+        },
+        "csharp": {
+          "left": 102,
+          "top": 77,
+          "right": 1464,
+          "bottom": 2208,
+          "cx": 763.1238746232899,
+          "cy": 413.9673343664141,
+          "count": 105187
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 1.256887421137094,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.001376720374198492,
+        "toleratedDeltaRatio1px": 0.0018999021840875824,
+        "inkMassNode": 20281139.154815674,
+        "inkMassCsharp": 19903275.62979889,
+        "inkMassRatio": 0.9813687228250656
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "08",
+      "dpi": 96,
+      "index": 0,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 19405,
+      "totalPixels": 891662,
+      "deltaRatio": 0.02176273072083368,
+      "meanAbsDiff": 1.8881956765381203,
+      "ssim": 0.9733951345972959,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 51,
+          "top": 38,
+          "right": 736,
+          "bottom": 1104,
+          "cx": 412.69719293345435,
+          "cy": 439.68684100272327,
+          "count": 57284
+        },
+        "csharp": {
+          "left": 51,
+          "top": 38,
+          "right": 736,
+          "bottom": 1103,
+          "cx": 413.2218312956285,
+          "cy": 442.94446301345766,
+          "count": 56845
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 3.2576220107343943,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0058733017668129855,
+        "toleratedDeltaRatio1px": 0.01374063266125505,
+        "inkMassNode": 8089635.124511719,
+        "inkMassCsharp": 7811018.806015015,
+        "inkMassRatio": 0.965558852258677
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "08",
+      "dpi": 96,
+      "index": 1,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 19609,
+      "totalPixels": 891662,
+      "deltaRatio": 0.021991516964948603,
+      "meanAbsDiff": 1.8858857579067703,
+      "ssim": 0.9772737170140107,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 50,
+          "top": 38,
+          "right": 745,
+          "bottom": 1104,
+          "cx": 441.83307770004865,
+          "cy": 485.52357437681593,
+          "count": 80193
+        },
+        "csharp": {
+          "left": 50,
+          "top": 38,
+          "right": 746,
+          "bottom": 1103,
+          "cx": 442.3519608210587,
+          "cy": 487.9339604962333,
+          "count": 80043
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 2.4103861194173533,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.006478912412999545,
+        "toleratedDeltaRatio1px": 0.013363808259183412,
+        "inkMassNode": 10502578.950019836,
+        "inkMassCsharp": 10245237.127410889,
+        "inkMassRatio": 0.975497273209409
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "08",
+      "dpi": 96,
+      "index": 2,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 6915,
+      "totalPixels": 891662,
+      "deltaRatio": 0.007755180774777886,
+      "meanAbsDiff": 0.5611977034646163,
+      "ssim": 0.9942633635267357,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 51,
+          "top": 38,
+          "right": 732,
+          "bottom": 1104,
+          "cx": 391.56875943633617,
+          "cy": 208.93215274282838,
+          "count": 31792
+        },
+        "csharp": {
+          "left": 51,
+          "top": 38,
+          "right": 732,
+          "bottom": 1103,
+          "cx": 391.9734825792212,
+          "cy": 209.48229544379632,
+          "count": 31715
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 0.5501427009679389,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0022149648633675093,
+        "toleratedDeltaRatio1px": 0.003391419618644733,
+        "inkMassNode": 5095807.326271057,
+        "inkMassCsharp": 4976468.554481506,
+        "inkMassRatio": 0.9765809882225513
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "11",
+      "dpi": 192,
+      "index": 0,
+      "width": 831,
+      "height": 454,
+      "deltaPixels": 7041,
+      "totalPixels": 377274,
+      "deltaRatio": 0.01866282860732518,
+      "meanAbsDiff": 1.2911694595086507,
+      "ssim": 0.9907274917034987,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 22,
+          "top": 28,
+          "right": 804,
+          "bottom": 433,
+          "cx": 438.40926596932616,
+          "cy": 265.80442560561517,
+          "count": 43881
+        },
+        "csharp": {
+          "left": 22,
+          "top": 28,
+          "right": 804,
+          "bottom": 433,
+          "cx": 438.81529833379875,
+          "cy": 265.8255142883738,
+          "count": 42972
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 0.40603236447259405,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.007061180998425547,
+        "toleratedDeltaRatio1px": 0.009399004437093465,
+        "inkMassNode": 7224688.542537689,
+        "inkMassCsharp": 6922671.483703613,
+        "inkMassRatio": 0.9581965288806773
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "11",
+      "dpi": 96,
+      "index": 0,
+      "width": 416,
+      "height": 227,
+      "deltaPixels": 4428,
+      "totalPixels": 94432,
+      "deltaRatio": 0.04689088444595053,
+      "meanAbsDiff": 3.9898974923754658,
+      "ssim": 0.9452593127766699,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 11,
+          "top": 14,
+          "right": 402,
+          "bottom": 216,
+          "cx": 219.40978704784132,
+          "cy": 130.10304842473747,
+          "count": 13712
+        },
+        "csharp": {
+          "left": 11,
+          "top": 14,
+          "right": 402,
+          "bottom": 216,
+          "cx": 219.11620258715195,
+          "cy": 129.87707374113864,
+          "count": 13683
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 0.2935844606893738,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.00863054896645205,
+        "toleratedDeltaRatio1px": 0.03146179261267367,
+        "inkMassNode": 1790307.3953933716,
+        "inkMassCsharp": 1731700.822692871,
+        "inkMassRatio": 0.9672645195728394
+      },
+      "pass": false,
+      "failures": [
+        "ssim 0.9453 < 0.97"
+      ]
+    },
+    {
+      "case": "31",
+      "dpi": 192,
+      "index": 0,
+      "width": 907,
+      "height": 680,
+      "deltaPixels": 2577,
+      "totalPixels": 616760,
+      "deltaRatio": 0.00417828652960633,
+      "meanAbsDiff": 0.4401150096201656,
+      "ssim": 0.9965341284095162,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 37,
+          "top": 37,
+          "right": 869,
+          "bottom": 596,
+          "cx": 485.84168039998883,
+          "cy": 324.09568168486913,
+          "count": 71602
+        },
+        "csharp": {
+          "left": 37,
+          "top": 37,
+          "right": 869,
+          "bottom": 596,
+          "cx": 485.6836883408072,
+          "cy": 324.2199831838565,
+          "count": 71360
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 0.1579920591816517,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0015305791555872625,
+        "toleratedDeltaRatio1px": 0.0026477073740190675,
+        "inkMassNode": 12391758.412425995,
+        "inkMassCsharp": 12316598.610336304,
+        "inkMassRatio": 0.9939346943679661
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "31",
+      "dpi": 192,
+      "index": 1,
+      "width": 907,
+      "height": 680,
+      "deltaPixels": 1487,
+      "totalPixels": 616760,
+      "deltaRatio": 0.0024109864452947663,
+      "meanAbsDiff": 0.22351373846120587,
+      "ssim": 0.9984941366960435,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 37,
+          "top": 0,
+          "right": 869,
+          "bottom": 219,
+          "cx": 479.13106154802614,
+          "cy": 116.79048803232826,
+          "count": 25736
+        },
+        "csharp": {
+          "left": 37,
+          "top": 0,
+          "right": 869,
+          "bottom": 219,
+          "cx": 479.2481526371349,
+          "cy": 117.35782148023615,
+          "count": 25577
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 0.5673334479078989,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0009193203190868409,
+        "toleratedDeltaRatio1px": 0.0014916661262079252,
+        "inkMassNode": 4700111.731098175,
+        "inkMassCsharp": 4640236.081672668,
+        "inkMassRatio": 0.9872608029657378
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "31",
+      "dpi": 96,
+      "index": 0,
+      "width": 454,
+      "height": 340,
+      "deltaPixels": 1982,
+      "totalPixels": 154360,
+      "deltaRatio": 0.012840114019175952,
+      "meanAbsDiff": 1.0893949209639804,
+      "ssim": 0.9866737341584134,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 18,
+          "top": 18,
+          "right": 434,
+          "bottom": 298,
+          "cx": 242.44615600711677,
+          "cy": 164.05421855979023,
+          "count": 21358
+        },
+        "csharp": {
+          "left": 18,
+          "top": 18,
+          "right": 434,
+          "bottom": 298,
+          "cx": 242.2602991100101,
+          "cy": 164.5976236351959,
+          "count": 21798
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 0.5434050754056727,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0037768852034205753,
+        "toleratedDeltaRatio1px": 0.00686058564394921,
+        "inkMassNode": 3017832.9041671753,
+        "inkMassCsharp": 3032034.230705261,
+        "inkMassRatio": 1.0047058028025595
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "31",
+      "dpi": 96,
+      "index": 1,
+      "width": 454,
+      "height": 340,
+      "deltaPixels": 1009,
+      "totalPixels": 154360,
+      "deltaRatio": 0.006536667530448303,
+      "meanAbsDiff": 0.4592532607756759,
+      "ssim": 0.9941414885092374,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 18,
+          "top": 0,
+          "right": 434,
+          "bottom": 109,
+          "cx": 238.8740284106138,
+          "cy": 57.7357276869472,
+          "count": 7462
+        },
+        "csharp": {
+          "left": 18,
+          "top": 0,
+          "right": 434,
+          "bottom": 109,
+          "cx": 238.679688513952,
+          "cy": 57.619467878001295,
+          "count": 7705
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 0.19433989666180196,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0009911894273127754,
+        "toleratedDeltaRatio1px": 0.00334283493132936,
+        "inkMassNode": 1149581.1844482422,
+        "inkMassCsharp": 1142304.1678695679,
+        "inkMassRatio": 0.9936698541372116
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "33",
+      "dpi": 192,
+      "index": 0,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 2255,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.0006329264921136798,
+      "meanAbsDiff": 0.0490296764403054,
+      "ssim": 0.9993960902227145,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 75,
+          "top": 39,
+          "right": 1436,
+          "bottom": 707,
+          "cx": 289.7959177446912,
+          "cy": 284.28401879423967,
+          "count": 32776
+        },
+        "csharp": {
+          "left": 74,
+          "top": 39,
+          "right": 1436,
+          "bottom": 707,
+          "cx": 290.24164851125636,
+          "cy": 285.21535342532076,
+          "count": 33048
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 0.9313346310810857,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.000151846222719956,
+        "toleratedDeltaRatio1px": 0.00035786309421061716,
+        "inkMassNode": 2957073.2519226074,
+        "inkMassCsharp": 2925789.035850525,
+        "inkMassRatio": 0.9894205474782397
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "33",
+      "dpi": 96,
+      "index": 0,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 3345,
+      "totalPixels": 891662,
+      "deltaRatio": 0.0037514215027667436,
+      "meanAbsDiff": 0.1290253481700465,
+      "ssim": 0.9973113121309325,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 37,
+          "top": 19,
+          "right": 718,
+          "bottom": 353,
+          "cx": 161.55644267021512,
+          "cy": 146.429917941894,
+          "count": 9018
+        },
+        "csharp": {
+          "left": 37,
+          "top": 19,
+          "right": 718,
+          "bottom": 353,
+          "cx": 165.51922227132127,
+          "cy": 148.4197967300044,
+          "count": 9052
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 3.962779601106149,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.00020523471898544515,
+        "toleratedDeltaRatio1px": 0.0011775762564738656,
+        "inkMassNode": 747247.3765487671,
+        "inkMassCsharp": 741034.6804046631,
+        "inkMassRatio": 0.9916858909926216
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "34",
+      "dpi": 192,
+      "index": 0,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 36952,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.010371574162565275,
+      "meanAbsDiff": 1.0018754832906003,
+      "ssim": 0.9859905008119029,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 0,
+          "top": 1,
+          "right": 1436,
+          "bottom": 2065,
+          "cx": 772.7622635227657,
+          "cy": 946.216029527323,
+          "count": 558669
+        },
+        "csharp": {
+          "left": 0,
+          "top": 1,
+          "right": 1436,
+          "bottom": 2065,
+          "cx": 773.2594288991031,
+          "cy": 947.7266134451522,
+          "count": 558045
+        },
+        "maxDiffPx": 0
+      },
+      "centroidDiffPx": 1.5105839178291944,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0032084180626835803,
+        "toleratedDeltaRatio1px": 0.006956297197581126,
+        "inkMassNode": 55486810.184682846,
+        "inkMassCsharp": 54564366.74724579,
+        "inkMassRatio": 0.9833754466265625
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "34",
+      "dpi": 192,
+      "index": 1,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 2855,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.0008013326540951466,
+      "meanAbsDiff": 0.13264632975142782,
+      "ssim": 0.9947120932162468,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 0,
+          "top": 0,
+          "right": 1175,
+          "bottom": 1512,
+          "cx": 577.5835014008655,
+          "cy": 614.4872831928834,
+          "count": 91729
+        },
+        "csharp": {
+          "left": 0,
+          "top": 0,
+          "right": 1173,
+          "bottom": 1514,
+          "cx": 582.0443799607408,
+          "cy": 628.0853994196467,
+          "count": 93736
+        },
+        "maxDiffPx": 2
+      },
+      "centroidDiffPx": 13.598116226763295,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0002652397051208104,
+        "toleratedDeltaRatio1px": 0.000531321441051528,
+        "inkMassNode": 12642821.608459473,
+        "inkMassCsharp": 12615915.724582672,
+        "inkMassRatio": 0.9978718450113385
+      },
+      "pass": false,
+      "failures": [
+        "inkBBox diff 2px > 1px"
+      ]
+    },
+    {
+      "case": "34",
+      "dpi": 192,
+      "index": 2,
+      "width": 1587,
+      "height": 2245,
+      "deltaPixels": 1678,
+      "totalPixels": 3562815,
+      "deltaRatio": 0.00047097589967483577,
+      "meanAbsDiff": 0.1002104609229874,
+      "ssim": 0.9951583599052526,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 0,
+          "top": 0,
+          "right": 1175,
+          "bottom": 1512,
+          "cx": 589.6750486436993,
+          "cy": 638.6916218381596,
+          "count": 87370
+        },
+        "csharp": {
+          "left": 0,
+          "top": 0,
+          "right": 1173,
+          "bottom": 1514,
+          "cx": 593.9625679819162,
+          "cy": 652.5004364271167,
+          "count": 89362
+        },
+        "maxDiffPx": 2
+      },
+      "centroidDiffPx": 13.808814588957148,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.00014988148416350555,
+        "toleratedDeltaRatio1px": 0.0003210944155113302,
+        "inkMassNode": 11873486.202861786,
+        "inkMassCsharp": 11865184.21157074,
+        "inkMassRatio": 0.9993007958110024
+      },
+      "pass": false,
+      "failures": [
+        "inkBBox diff 2px > 1px"
+      ]
+    },
+    {
+      "case": "34",
+      "dpi": 96,
+      "index": 0,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 19669,
+      "totalPixels": 891662,
+      "deltaRatio": 0.02205880703674711,
+      "meanAbsDiff": 1.6621275774901252,
+      "ssim": 0.9753862184568785,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 0,
+          "top": 0,
+          "right": 718,
+          "bottom": 1032,
+          "cx": 384.61825684380034,
+          "cy": 469.5766505636071,
+          "count": 149040
+        },
+        "csharp": {
+          "left": 0,
+          "top": 1,
+          "right": 718,
+          "bottom": 1032,
+          "cx": 384.55185913922895,
+          "cy": 470.1976523204824,
+          "count": 148913
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 0.6210017568753301,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.0048359131599193415,
+        "toleratedDeltaRatio1px": 0.014686058170024068,
+        "inkMassNode": 13842168.64505577,
+        "inkMassCsharp": 13602773.959869385,
+        "inkMassRatio": 0.9827054061162667
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "34",
+      "dpi": 96,
+      "index": 1,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 3021,
+      "totalPixels": 891662,
+      "deltaRatio": 0.0033880551150548078,
+      "meanAbsDiff": 0.1527966875340656,
+      "ssim": 0.9948989750762759,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 0,
+          "top": 0,
+          "right": 587,
+          "bottom": 756,
+          "cx": 285.5866254969969,
+          "cy": 300.43329667540814,
+          "count": 23642
+        },
+        "csharp": {
+          "left": 0,
+          "top": 0,
+          "right": 586,
+          "bottom": 757,
+          "cx": 287.77476473501736,
+          "cy": 307.08184744923227,
+          "count": 24228
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 6.648550773824127,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.00030168382189663795,
+        "toleratedDeltaRatio1px": 0.0009353319979992419,
+        "inkMassNode": 3143395.4883995056,
+        "inkMassCsharp": 3138808.0446891785,
+        "inkMassRatio": 0.9985406088011334
+      },
+      "pass": true,
+      "failures": []
+    },
+    {
+      "case": "34",
+      "dpi": 96,
+      "index": 2,
+      "width": 794,
+      "height": 1123,
+      "deltaPixels": 2598,
+      "totalPixels": 891662,
+      "deltaRatio": 0.002913660108875336,
+      "meanAbsDiff": 0.11682939649029939,
+      "ssim": 0.995307636171729,
+      "ssimWindow": "8x8/step4",
+      "inkBBox": {
+        "node": {
+          "left": 0,
+          "top": 0,
+          "right": 587,
+          "bottom": 756,
+          "cx": 293.213507429086,
+          "cy": 315.7608734804142,
+          "count": 22210
+        },
+        "csharp": {
+          "left": 0,
+          "top": 0,
+          "right": 586,
+          "bottom": 757,
+          "cx": 295.4537674990126,
+          "cy": 322.5516742002019,
+          "count": 22787
+        },
+        "maxDiffPx": 1
+      },
+      "centroidDiffPx": 6.790800719787683,
+      "diagnostics": {
+        "structuralDeltaRatio1px": 0.00014355215317014743,
+        "toleratedDeltaRatio1px": 0.0006190686605462608,
+        "inkMassNode": 2966112.3218154907,
+        "inkMassCsharp": 2971357.911968231,
+        "inkMassRatio": 1.001768506915318
+      },
+      "pass": true,
+      "failures": []
+    }
+  ]
+}

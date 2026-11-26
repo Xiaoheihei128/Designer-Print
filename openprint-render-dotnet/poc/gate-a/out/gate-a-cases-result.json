@@ -1,0 +1,348 @@
+{
+  "generatedAt": "2026-11-26T09:29:32.108Z",
+  "total": 34,
+  "passed": 34,
+  "failed": 0,
+  "results": [
+    {
+      "file": "01.json",
+      "name": "empty-01-成品检验报告",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 8,
+      "csharpMs": 148,
+      "diffs": []
+    },
+    {
+      "file": "02.json",
+      "name": "sample-01-成品检验报告",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 3,
+      "csharpMs": 13,
+      "diffs": []
+    },
+    {
+      "file": "03.json",
+      "name": "stress-01-成品检验报告",
+      "ok": true,
+      "nodePages": 4,
+      "csharpPages": 4,
+      "nodeMs": 3,
+      "csharpMs": 48,
+      "diffs": []
+    },
+    {
+      "file": "04.json",
+      "name": "empty-02-半成品检验报告",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 2,
+      "csharpMs": 20,
+      "diffs": []
+    },
+    {
+      "file": "05.json",
+      "name": "sample-02-半成品检验报告",
+      "ok": true,
+      "nodePages": 2,
+      "csharpPages": 2,
+      "nodeMs": 1,
+      "csharpMs": 15,
+      "diffs": []
+    },
+    {
+      "file": "06.json",
+      "name": "stress-02-半成品检验报告",
+      "ok": true,
+      "nodePages": 10,
+      "csharpPages": 10,
+      "nodeMs": 5,
+      "csharpMs": 113,
+      "diffs": []
+    },
+    {
+      "file": "07.json",
+      "name": "empty-03-原料检验报告0914",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 6,
+      "csharpMs": 44,
+      "diffs": []
+    },
+    {
+      "file": "08.json",
+      "name": "sample-03-原料检验报告0914",
+      "ok": true,
+      "nodePages": 3,
+      "csharpPages": 3,
+      "nodeMs": 4,
+      "csharpMs": 51,
+      "diffs": []
+    },
+    {
+      "file": "09.json",
+      "name": "stress-03-原料检验报告0914",
+      "ok": true,
+      "nodePages": 18,
+      "csharpPages": 18,
+      "nodeMs": 11,
+      "csharpMs": 222,
+      "diffs": []
+    },
+    {
+      "file": "10.json",
+      "name": "empty-04-物料001模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 14,
+      "diffs": []
+    },
+    {
+      "file": "11.json",
+      "name": "sample-04-物料001模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 13,
+      "diffs": []
+    },
+    {
+      "file": "12.json",
+      "name": "stress-04-物料001模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 10,
+      "diffs": []
+    },
+    {
+      "file": "13.json",
+      "name": "empty-05-物料标识模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 9,
+      "diffs": []
+    },
+    {
+      "file": "14.json",
+      "name": "sample-05-物料标识模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 20,
+      "diffs": []
+    },
+    {
+      "file": "15.json",
+      "name": "stress-05-物料标识模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 10,
+      "diffs": []
+    },
+    {
+      "file": "16.json",
+      "name": "empty-06-销购模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 7,
+      "diffs": []
+    },
+    {
+      "file": "17.json",
+      "name": "sample-06-销购模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 6,
+      "diffs": []
+    },
+    {
+      "file": "18.json",
+      "name": "stress-06-销购模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 6,
+      "diffs": []
+    },
+    {
+      "file": "19.json",
+      "name": "empty-07-销售出库单模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 4,
+      "diffs": []
+    },
+    {
+      "file": "20.json",
+      "name": "sample-07-销售出库单模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 12,
+      "diffs": []
+    },
+    {
+      "file": "21.json",
+      "name": "stress-07-销售出库单模板",
+      "ok": true,
+      "nodePages": 4,
+      "csharpPages": 4,
+      "nodeMs": 1,
+      "csharpMs": 62,
+      "diffs": []
+    },
+    {
+      "file": "22.json",
+      "name": "empty-08-销售出库单模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 5,
+      "diffs": []
+    },
+    {
+      "file": "23.json",
+      "name": "sample-08-销售出库单模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 9,
+      "diffs": []
+    },
+    {
+      "file": "24.json",
+      "name": "stress-08-销售出库单模板",
+      "ok": true,
+      "nodePages": 5,
+      "csharpPages": 5,
+      "nodeMs": 4,
+      "csharpMs": 61,
+      "diffs": []
+    },
+    {
+      "file": "25.json",
+      "name": "empty-09-半成品模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 3,
+      "diffs": []
+    },
+    {
+      "file": "26.json",
+      "name": "sample-09-半成品模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 8,
+      "diffs": []
+    },
+    {
+      "file": "27.json",
+      "name": "stress-09-半成品模板",
+      "ok": true,
+      "nodePages": 5,
+      "csharpPages": 5,
+      "nodeMs": 2,
+      "csharpMs": 47,
+      "diffs": []
+    },
+    {
+      "file": "28.json",
+      "name": "empty-10-奇怪模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 17,
+      "diffs": []
+    },
+    {
+      "file": "29.json",
+      "name": "sample-10-奇怪模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 27,
+      "diffs": []
+    },
+    {
+      "file": "30.json",
+      "name": "stress-10-奇怪模板",
+      "ok": true,
+      "nodePages": 14,
+      "csharpPages": 14,
+      "nodeMs": 5,
+      "csharpMs": 103,
+      "diffs": []
+    },
+    {
+      "file": "31.json",
+      "name": "synth-qr",
+      "ok": true,
+      "nodePages": 2,
+      "csharpPages": 2,
+      "nodeMs": 0,
+      "csharpMs": 11,
+      "diffs": []
+    },
+    {
+      "file": "32.json",
+      "name": "synth-nested",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 10,
+      "diffs": []
+    },
+    {
+      "file": "33.json",
+      "name": "synth-mixed",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 2,
+      "diffs": []
+    },
+    {
+      "file": "34.json",
+      "name": "synth-style-matrix",
+      "ok": true,
+      "nodePages": 4,
+      "csharpPages": 4,
+      "nodeMs": 2,
+      "csharpMs": 45,
+      "diffs": []
+    }
+  ]
+}

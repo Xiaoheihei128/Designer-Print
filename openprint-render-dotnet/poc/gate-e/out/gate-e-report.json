@@ -1,0 +1,471 @@
+{
+  "generatedAt": "2026-11-26T11:10:49.289Z",
+  "gateC": {
+    "total": 34,
+    "missingOnLinux": [],
+    "rawLayoutIdentical": 34,
+    "canonicalLayoutIdentical": 34,
+    "pagesIdentical": 34,
+    "mismatches": [],
+    "pass": true,
+    "note": "canonical = 对象 key 排序后的 JSON；结构 hash 一致以 canonical 为准。"
+  },
+  "gateD": {
+    "dimensions": {
+      "total": 30,
+      "identical": 30,
+      "pngBytesIdentical": 0,
+      "pngHashEqual": [
+        {
+          "key": "02|192|0",
+          "win": "4586004ffb5797af292ec9db81fc19766d094e9a9832c8507a550c9ab30342b5",
+          "linux": "a24614018d9194c83d564bc3283b86080965c25fa19f564764961693bd28d671",
+          "sameBytes": false
+        },
+        {
+          "key": "02|96|0",
+          "win": "897ad0c44256e634113c8179164171f984d54c28aa9527714c6227cb2e7e794e",
+          "linux": "2ca309f7523e3a7c74d2ecb8c80aac9763c21db30330a5ee2370a60f08606ae6",
+          "sameBytes": false
+        },
+        {
+          "key": "03|192|0",
+          "win": "278f229d3037fe45015a5d176bb4ef7c729384a2ae7c2da11de8c63723be5c0e",
+          "linux": "fd7be6199123cea4d544f9064f91596d09927f39ed05a86d2a042b57e0dd3d17",
+          "sameBytes": false
+        },
+        {
+          "key": "03|192|1",
+          "win": "c2a36a81307c899284ab82e126816c722699f1ff5c02636c1fb8663e3a9e8693",
+          "linux": "bd46e4cfb4f94b5efffbfe8c3fcbc92ba361d466c02c5b0b3b37a6c5be0f0651",
+          "sameBytes": false
+        },
+        {
+          "key": "03|192|2",
+          "win": "1c766fa83503d63a8bd254a02a2a9d7c3b9af3eea9e1d61730d1f98ed06f3e02",
+          "linux": "dd6a6b431063f992c7019f60d6abbc28e9dc1e10136a662da0ee3d6b827a313e",
+          "sameBytes": false
+        },
+        {
+          "key": "03|96|0",
+          "win": "e269d3301564a6415986f45237910551f060f3413a08c825a6b4132070e262bd",
+          "linux": "804175db1a807f2527ac54e85175446e3237b43ffa23235ee4e24988bd54f2b9",
+          "sameBytes": false
+        },
+        {
+          "key": "03|96|1",
+          "win": "dbac61b484d70709d8edcad5ae8b5136da6a012764633bae523823f21a795298",
+          "linux": "3f65ade41342dacf7f48b3bdc62eb1070f171daca42d54ac6565e2a4c90ead0b",
+          "sameBytes": false
+        },
+        {
+          "key": "03|96|2",
+          "win": "5f1143980a7e5af22f3cafe600722be2a06ce57545e29ef11f78ed1cd1906bae",
+          "linux": "0da0e8aa4937a4d12eff9548dbe0f7c9fa751249e3df3016b067733f3148de90",
+          "sameBytes": false
+        },
+        {
+          "key": "07|192|0",
+          "win": "9bfb0a6362701f3dbb753056ad120e480732ec53d512370e3551d69719746064",
+          "linux": "d354516df1dad350574f11d74bdebd10e7abffcc97210e2cf39cd2914027481a",
+          "sameBytes": false
+        },
+        {
+          "key": "07|96|0",
+          "win": "378ba41bdd8fd63b3e4fe739f503a74ee75feb067d7989fa0bf103e85999a98d",
+          "linux": "b45d0e13fe271272de6856536de4214684e3661bcc2732aabc035aa16d4fe849",
+          "sameBytes": false
+        },
+        {
+          "key": "08|192|0",
+          "win": "52d32ed82481d16308b92cdec204d0ce1c1dd3531e0a3817b524ff62e428dfea",
+          "linux": "7d98ced295fc241e433801de38fc2a002191544e685327bb89e6a6b5a006c9d8",
+          "sameBytes": false
+        },
+        {
+          "key": "08|192|1",
+          "win": "b87144af68c155326923602fb348c5dd5bf3a88661c5dbefac327d11f370c913",
+          "linux": "e8c5e688cd80e6b0e8f2db94ab89ceaffc4818ef0e12466bbef7cbd023f62941",
+          "sameBytes": false
+        },
+        {
+          "key": "08|192|2",
+          "win": "221eae9b895960f7cf70932ca4f40f53e11a87d283a9d4e2fbfdb770963f9077",
+          "linux": "e26627462cb6a92420f2d3202ad210e8089f5a722db49ea0b182d4a24e46f48b",
+          "sameBytes": false
+        },
+        {
+          "key": "08|96|0",
+          "win": "90ebdcffc9f7cd3d825d074f3d834aef53126dfd99005ce54cd75cb257a1f91e",
+          "linux": "78cdcd34140ea4e98dc2c2653a3fde604c7586c300720f816d7db131d0a06cf7",
+          "sameBytes": false
+        },
+        {
+          "key": "08|96|1",
+          "win": "0635e9cbe4f5555f6c94e15e9dfda4742f64cf720ae600f69e4a17117863fbbe",
+          "linux": "e22cf44ac31661e2811e9d810496b14b537c1e5fa0bd42548402088a5fe6049e",
+          "sameBytes": false
+        },
+        {
+          "key": "08|96|2",
+          "win": "539ad059ecfc573d73a7f3ff75cc051e3cb2f5d350f12fa6d1bda1cfe9d95d47",
+          "linux": "2fb1c3dda1c561c99ce265ffd9adc128a52852b11494efc4bf2b75105532013f",
+          "sameBytes": false
+        },
+        {
+          "key": "11|192|0",
+          "win": "40d41a5e8bafc568a5d5fc5b84443fa1022f82e945d2662661f5d25707a6c5cb",
+          "linux": "ace9cf5c2404d4f8209fb8a564f96e2642bd9b79e084ff37418173741ce5c645",
+          "sameBytes": false
+        },
+        {
+          "key": "11|96|0",
+          "win": "57929e5cae8989bba28fc34bbb587b4d4f79bd77c37315d34049dbfe51747285",
+          "linux": "f5dcae78974d990f441b5b4760aa77cd31ee9fba01771edb651abae2d06304ba",
+          "sameBytes": false
+        },
+        {
+          "key": "31|192|0",
+          "win": "02434348a52a05e20b1559ae3b09640007c55d965ce69dbc37f9ce86a0547efd",
+          "linux": "8b8b2051902d434e142b8d8decc176383c5a3d3731d1e8bf9f9017613700c7f5",
+          "sameBytes": false
+        },
+        {
+          "key": "31|192|1",
+          "win": "b0610f90785ad96cd098a5799470cff5cea536a529f9b46bf3b585d57c7cc96f",
+          "linux": "822a63a56bb1a6c7f85726d3484b993ed8c1e053d3d9e88afd2e470966ffcb32",
+          "sameBytes": false
+        },
+        {
+          "key": "31|96|0",
+          "win": "d35820d68f86ce2350c4a6ba3db1f24b1281503bdd501c368f9e5c8a725a310d",
+          "linux": "236594904f0c803d0b011f638db86af7a83deafed1865744a9a43e97315e1c17",
+          "sameBytes": false
+        },
+        {
+          "key": "31|96|1",
+          "win": "f03feabb1b80feb389406c429cfc9b0c84b6e458b54a06bd386ca1c4e100c244",
+          "linux": "1a56786d794ad0db3df6bd0906e4a135f3c4546fdb4a4eb421a02636a74fac77",
+          "sameBytes": false
+        },
+        {
+          "key": "33|192|0",
+          "win": "75d5e675b072990e2ba1368d37df6232fb9610264d85a78e6dce503e20baf11a",
+          "linux": "494ffc4d6b62e28e149f5bc9de1f78421688ea48349e2ae31cdcd83b1d2de9cf",
+          "sameBytes": false
+        },
+        {
+          "key": "33|96|0",
+          "win": "a4c2ed551151f0c423d3a291a2a817bad90a38a065bd0e01e9a27809d695a5a9",
+          "linux": "221c5b22bfc8d92dd362d2980dd1d936f1a4d02680d8a2c3967261df6b878838",
+          "sameBytes": false
+        },
+        {
+          "key": "34|192|0",
+          "win": "c4f7b3d4e0ee731f329f0a30eb77af338957bd82845bb4aa89a72187b0b8c3ce",
+          "linux": "900ade533dddb62d7e705309179d8e29e91b33af23d8f4f9236cd6e575205e5c",
+          "sameBytes": false
+        },
+        {
+          "key": "34|192|1",
+          "win": "2d036c5c850f59d6c497c96b559d48f5e666d8f671c9e250905da678b77df439",
+          "linux": "84eb740faf3401f31328b7de914c2050caeb93774c43c5606b1ca22195e639fb",
+          "sameBytes": false
+        },
+        {
+          "key": "34|192|2",
+          "win": "a5f3d0da87583d4615b34a32e7edf58035515f506e5c178757881fd72962e4f3",
+          "linux": "edc9dae847415402bd3400225718b513f0c9734ea72b915e66e6fda459d45a86",
+          "sameBytes": false
+        },
+        {
+          "key": "34|96|0",
+          "win": "f6b431a8b42b03737fe5499a1e554e5af49b40cfc65bb2886a8026536eb56764",
+          "linux": "3102e409cde627d514d8cb2e98aabf259bcd63bae518876f5cf91beddc4c7d82",
+          "sameBytes": false
+        },
+        {
+          "key": "34|96|1",
+          "win": "6e5461f9986e3d5e93d9aa0ff078f49e4eb69386ff5897b32b083ea2634672a1",
+          "linux": "cd6e4b3ff4c0b8dfb737dc5e0b7f6c61c8d2eef94e3fb65b1ad4e0fd8281e6ea",
+          "sameBytes": false
+        },
+        {
+          "key": "34|96|2",
+          "win": "a7f98bf3d0b99f35101633fda3b2e05e6159da6689efb92bb6676c4ff6cb21de",
+          "linux": "9998b266464a9638c5a0d07da0c712c05ab4ae6a1de5d81ccdc18b7d16a47942",
+          "sameBytes": false
+        }
+      ],
+      "mismatches": [],
+      "pass": true
+    },
+    "scan": {
+      "total": 12,
+      "consistent": 12,
+      "pass": true,
+      "expectedCount": 44,
+      "matchedCount": 26,
+      "winPassRate": 0.5909090909090909,
+      "rows": [
+        {
+          "key": "08|144",
+          "equal": true,
+          "expected": 2,
+          "matched": 2,
+          "winMissed": [],
+          "linuxMissed": []
+        },
+        {
+          "key": "08|192",
+          "equal": true,
+          "expected": 2,
+          "matched": 2,
+          "winMissed": [],
+          "linuxMissed": []
+        },
+        {
+          "key": "08|288",
+          "equal": true,
+          "expected": 2,
+          "matched": 2,
+          "winMissed": [],
+          "linuxMissed": []
+        },
+        {
+          "key": "08|96",
+          "equal": true,
+          "expected": 2,
+          "matched": 1,
+          "winMissed": [
+            "barcode:2026-11-26"
+          ],
+          "linuxMissed": [
+            "barcode:2026-11-26"
+          ]
+        },
+        {
+          "key": "11|144",
+          "equal": true,
+          "expected": 1,
+          "matched": 1,
+          "winMissed": [],
+          "linuxMissed": []
+        },
+        {
+          "key": "11|192",
+          "equal": true,
+          "expected": 1,
+          "matched": 1,
+          "winMissed": [],
+          "linuxMissed": []
+        },
+        {
+          "key": "11|288",
+          "equal": true,
+          "expected": 1,
+          "matched": 1,
+          "winMissed": [],
+          "linuxMissed": []
+        },
+        {
+          "key": "11|96",
+          "equal": true,
+          "expected": 1,
+          "matched": 0,
+          "winMissed": [
+            "qr:苏州示例精密制造有限公司"
+          ],
+          "linuxMissed": [
+            "qr:苏州示例精密制造有限公司"
+          ]
+        },
+        {
+          "key": "31|144",
+          "equal": true,
+          "expected": 8,
+          "matched": 4,
+          "winMissed": [
+            "barcode:QR-0001",
+            "barcode:QR-0002",
+            "barcode:QR-0003",
+            "barcode:QR-0004"
+          ],
+          "linuxMissed": [
+            "barcode:QR-0001",
+            "barcode:QR-0002",
+            "barcode:QR-0003",
+            "barcode:QR-0004"
+          ]
+        },
+        {
+          "key": "31|192",
+          "equal": true,
+          "expected": 8,
+          "matched": 4,
+          "winMissed": [
+            "barcode:QR-0001",
+            "barcode:QR-0002",
+            "barcode:QR-0003",
+            "barcode:QR-0004"
+          ],
+          "linuxMissed": [
+            "barcode:QR-0001",
+            "barcode:QR-0002",
+            "barcode:QR-0003",
+            "barcode:QR-0004"
+          ]
+        },
+        {
+          "key": "31|288",
+          "equal": true,
+          "expected": 8,
+          "matched": 4,
+          "winMissed": [
+            "barcode:QR-0001",
+            "barcode:QR-0002",
+            "barcode:QR-0003",
+            "barcode:QR-0004"
+          ],
+          "linuxMissed": [
+            "barcode:QR-0001",
+            "barcode:QR-0002",
+            "barcode:QR-0003",
+            "barcode:QR-0004"
+          ]
+        },
+        {
+          "key": "31|96",
+          "equal": true,
+          "expected": 8,
+          "matched": 4,
+          "winMissed": [
+            "barcode:QR-0001",
+            "barcode:QR-0002",
+            "barcode:QR-0003",
+            "barcode:QR-0004"
+          ],
+          "linuxMissed": [
+            "barcode:QR-0001",
+            "barcode:QR-0002",
+            "barcode:QR-0003",
+            "barcode:QR-0004"
+          ]
+        }
+      ],
+      "mismatches": [],
+      "note": "Gate E 只看两平台扫描结果是否一致；通过率本身受上游 31 号缓存缺陷影响，两边相同。"
+    }
+  },
+  "meta": {
+    "win": {
+      "platform": "Win32NT",
+      "os": "Microsoft Windows NT 10.0.26200.0",
+      "dotnet": "10.0.13",
+      "skia": "3.119.0.0",
+      "fontProfileHash": "b9baa199d40d7a13f0bf22b254d815c36e4d26a959490d0d95bc420dc93c47f1"
+    },
+    "linux": {
+      "platform": "Unix",
+      "os": "Unix 6.18.33.2",
+      "dotnet": "10.0.13",
+      "skia": "3.119.0.0",
+      "fontProfileHash": "b9baa199d40d7a13f0bf22b254d815c36e4d26a959490d0d95bc420dc93c47f1"
+    },
+    "fontProfileHashEqual": true,
+    "fontFilesEqual": true
+  },
+  "publish": {
+    "windows": {
+      "root": "D:\\tmp\\openprint-gate-e\\publish\\windows",
+      "nodeHits": [],
+      "nodeModulesHits": [],
+      "pass": true
+    },
+    "linux": {
+      "root": "D:\\tmp\\openprint-gate-e\\publish\\linux",
+      "nodeHits": [],
+      "nodeModulesHits": [],
+      "pass": true
+    }
+  },
+  "pixelDiff": {
+    "report": "D:\\工作目录\\260817\\openprint-render-dotnet\\poc\\gate-e\\out\\gate-e-pixel-diff.json",
+    "available": true,
+    "allowedByGateE": true,
+    "note": "Gate E 允许抗锯齿像素差；这里的 pass 是 Gate D 的像素阈值，仅作诊断，不参与 Gate E 判定。",
+    "summary": {
+      "pages": 30,
+      "passed": 26,
+      "failed": 4,
+      "worstDeltaRatio": 0.07597497706530053,
+      "worstSsim": 0.9065132232104479,
+      "worstInkBBoxDiffPx": 1,
+      "diagnostics": {
+        "worstStructuralDeltaRatio1px": 0.013443434844144979,
+        "inkMassRatioMean": 1.0272009265989117,
+        "inkMassRatioMin": 0.9914586732995139,
+        "inkMassRatioMax": 1.1366319135431153
+      },
+      "pass": false,
+      "byDpi": {
+        "96": {
+          "pages": 15,
+          "passed": 11,
+          "failed": 4
+        },
+        "192": {
+          "pages": 15,
+          "passed": 15,
+          "failed": 0
+        }
+      }
+    },
+    "failures": [
+      {
+        "key": "03/96/0",
+        "failures": [
+          "deltaRatio 5.71% > 5.0%",
+          "ssim 0.9308 < 0.97"
+        ],
+        "deltaRatio": 0.05711581294257241,
+        "ssim": 0.9307903941666076
+      },
+      {
+        "key": "03/96/1",
+        "failures": [
+          "deltaRatio 7.60% > 5.0%",
+          "ssim 0.9065 < 0.97"
+        ],
+        "deltaRatio": 0.07597497706530053,
+        "ssim": 0.9065132232104479
+      },
+      {
+        "key": "03/96/2",
+        "failures": [
+          "ssim 0.9518 < 0.97"
+        ],
+        "deltaRatio": 0.039667497325219646,
+        "ssim": 0.9518410206740177
+      },
+      {
+        "key": "11/96/0",
+        "failures": [
+          "ssim 0.9484 < 0.97"
+        ],
+        "deltaRatio": 0.03893807184005422,
+        "ssim": 0.9483877407422712
+      }
+    ]
+  },
+  "gateE": {
+    "pass": true,
+    "checks": {
+      "gateCStructuralHash": true,
+      "gateDPageSize": true,
+      "gateDScanConsistency": true,
+      "sameFontProfile": true,
+      "noNodeInPublish": true
+    }
+  }
+}

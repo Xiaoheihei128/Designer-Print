@@ -1,0 +1,108 @@
+{
+  "generatedAt": "2026-11-26T05:07:16.646Z",
+  "total": 10,
+  "passed": 10,
+  "failed": 0,
+  "results": [
+    {
+      "file": "1.json",
+      "name": "成品检验报告",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 8,
+      "csharpMs": 145,
+      "diffs": []
+    },
+    {
+      "file": "2.json",
+      "name": "半成品检验报告",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 20,
+      "diffs": []
+    },
+    {
+      "file": "3.json",
+      "name": "原料检验报告0914",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 9,
+      "csharpMs": 46,
+      "diffs": []
+    },
+    {
+      "file": "4.json",
+      "name": "物料001模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 9,
+      "diffs": []
+    },
+    {
+      "file": "5.json",
+      "name": "物料标识模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 2,
+      "csharpMs": 6,
+      "diffs": []
+    },
+    {
+      "file": "6.json",
+      "name": "销购模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 3,
+      "diffs": []
+    },
+    {
+      "file": "7.json",
+      "name": "销售出库单模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 3,
+      "diffs": []
+    },
+    {
+      "file": "8.json",
+      "name": "销售出库单模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 5,
+      "diffs": []
+    },
+    {
+      "file": "9.json",
+      "name": "半成品模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 3,
+      "diffs": []
+    },
+    {
+      "file": "10.json",
+      "name": "奇怪模板",
+      "ok": true,
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 18,
+      "diffs": []
+    }
+  ]
+}

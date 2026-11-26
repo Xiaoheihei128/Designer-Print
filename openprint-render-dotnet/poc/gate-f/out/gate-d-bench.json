@@ -1,0 +1,151 @@
+{
+  "generatedAt": "2026-11-26T11:01:26.3972377\u002B00:00",
+  "label": "windows-selfcontained",
+  "platform": "Win32NT",
+  "os": "Microsoft Windows NT 10.0.26200.0",
+  "dotnet": "10.0.13",
+  "caseInfo": {
+    "seq": "02",
+    "name": "sample-01-\u6210\u54C1\u68C0\u9A8C\u62A5\u544A",
+    "pageIndex": 0,
+    "pageNo": 1,
+    "pages": 1,
+    "dpi": 192,
+    "format": "png",
+    "widthPx": 1587,
+    "heightPx": 2245,
+    "bytes": 87286
+  },
+  "targets": {
+    "renderP95Ms": 2000,
+    "concurrencyPeakBytes": 2147483648,
+    "coldStartMs": 5000
+  },
+  "startup": {
+    "startupBeforeBenchMs": 198.9503,
+    "firstRenderTotalMs": 347.0186,
+    "note": "firstRenderTotalMs \u4ECE\u8FDB\u7A0B Main \u5165\u53E3\u8BA1\u65F6\uFF0C\u542B\u5B57\u4F53\u52A0\u8F7D\u3001FontCheck\u3001\u7ED8\u5236\u6808\u6784\u9020\u548C\u9996\u6B21\u6E32\u67D3\uFF1B\u4E0D\u542B .NET \u5BBF\u4E3B\u542F\u52A8\u3002"
+  },
+  "singleThread": {
+    "repeats": 20,
+    "errors": [],
+    "totalMs": {
+      "count": 20,
+      "mean": 93.012,
+      "p50": 91.683,
+      "p95": 100.318,
+      "max": 101.114
+    },
+    "renderMs": {
+      "count": 20,
+      "mean": 5.022,
+      "p50": 4.438,
+      "p95": 6.612,
+      "max": 6.864
+    },
+    "encodeMs": {
+      "count": 20,
+      "mean": 87.989,
+      "p50": 87.375,
+      "p95": 94.175,
+      "max": 97.361
+    },
+    "p95Ms": 100.318,
+    "bytes": {
+      "min": 87286,
+      "max": 87286,
+      "mean": 87286
+    },
+    "rawTotalMs": [
+      88.882,
+      92.409,
+      95.431,
+      95.672,
+      93.765,
+      97.527,
+      91.59,
+      91.483,
+      89.32,
+      90.849,
+      90.719,
+      88.93,
+      88.729,
+      101.114,
+      100.318,
+      91.683,
+      93.676,
+      91.553,
+      93.103,
+      93.481
+    ]
+  },
+  "concurrency": {
+    "workers": 2,
+    "iterationsPerWorker": 20,
+    "completed": 40,
+    "failed": 0,
+    "errors": [],
+    "wallMs": 1874.771,
+    "throughputPagesPerSec": 21.336,
+    "totalMs": {
+      "count": 40,
+      "mean": 93.059,
+      "p50": 93.018,
+      "p95": 96.133,
+      "max": 101.114
+    },
+    "rawTotalMs": [
+      95.462,
+      89.271,
+      101.114,
+      94.956,
+      94.384,
+      93.666,
+      94.484,
+      92.294,
+      92.33,
+      91.502,
+      93.802,
+      91.951,
+      93.018,
+      92.662,
+      93.141,
+      91.222,
+      91.344,
+      93.989,
+      90.096,
+      92.323,
+      95.284,
+      88.964,
+      100.581,
+      96.133,
+      93.728,
+      93.09,
+      93.998,
+      92.417,
+      91.201,
+      90.784,
+      93.024,
+      90.291,
+      94.336,
+      93.098,
+      93.695,
+      90.929,
+      91.812,
+      91.478,
+      90.397,
+      94.101
+    ],
+    "stackInitMs": 178.105,
+    "peakWorkingSetBytes": 193785856,
+    "managedAfterGcBytes": 1175800,
+    "note": "\u4E24\u4E2A worker \u5404\u81EA\u52A0\u8F7D\u5B57\u4F53/\u7ED8\u5236\u6808\uFF1B\u751F\u4EA7\u5171\u4EAB\u5B57\u4F53\uFF0C\u6240\u4EE5\u5CF0\u503C\u5185\u5B58\u504F\u4FDD\u5B88\u3002"
+  },
+  "pass": true,
+  "checks": {
+    "renderP95": true,
+    "concurrencyNoOom": true,
+    "coldStart": true
+  },
+  "endToEndNote": "Gate F \u7684 /preview \u4E0A\u754C = GateC \u7684 new-prepared p95 \u002B \u672C\u6587\u4EF6 singleThread.p95Ms\uFF1BPoC \u6CA1\u6709 HTTP \u5BBF\u4E3B\uFF0C\u672A\u505A\u540C\u8FDB\u7A0B pipeline\u3002"
+}

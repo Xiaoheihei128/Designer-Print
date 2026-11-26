@@ -1,0 +1,20 @@
+{
+  "name": "openprint-layout-bundle-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gate A PoC: bundle the report-designer layout engine for Jint",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:deferred": "node build.mjs --qr-stub deferred",
+    "cases": "node make-cases.mjs",
+    "oracle": "node node-oracle.mjs",
+    "oracle:cases": "node node-oracle.mjs --cases out/cases",
+    "compare": "node compare.mjs",
+    "compare:cases": "node compare.mjs out/node-cases out/csharp-cases out/gate-a-cases-result.json",
+    "check:failclosed": "node fail-closed-check.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

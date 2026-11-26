@@ -1,0 +1,226 @@
+[
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "normal",
+    "size": 12,
+    "actualBoundingBoxAscent": 12,
+    "actualBoundingBoxDescent": 3,
+    "width": 26.0634765625
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "normal",
+    "size": 16,
+    "actualBoundingBoxAscent": 14,
+    "actualBoundingBoxDescent": 4,
+    "width": 34.751953125
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "normal",
+    "size": 16,
+    "actualBoundingBoxAscent": 14,
+    "actualBoundingBoxDescent": 4,
+    "width": 34.751953125
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "normal",
+    "size": 12,
+    "actualBoundingBoxAscent": 12,
+    "actualBoundingBoxDescent": 3,
+    "width": 26.0634765625
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "normal",
+    "size": 24,
+    "actualBoundingBoxAscent": 21,
+    "actualBoundingBoxDescent": 6,
+    "width": 52.1279296875
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "normal",
+    "size": 32,
+    "actualBoundingBoxAscent": 28,
+    "actualBoundingBoxDescent": 7,
+    "width": 69.50390625
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "normal",
+    "size": 48,
+    "actualBoundingBoxAscent": 41,
+    "actualBoundingBoxDescent": 12,
+    "width": 104.255859375
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "bold",
+    "size": 12,
+    "actualBoundingBoxAscent": 12,
+    "actualBoundingBoxDescent": 3,
+    "width": 26.8564453125
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "bold",
+    "size": 16,
+    "actualBoundingBoxAscent": 14,
+    "actualBoundingBoxDescent": 4,
+    "width": 35.8076171875
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "bold",
+    "size": 16,
+    "actualBoundingBoxAscent": 14,
+    "actualBoundingBoxDescent": 4,
+    "width": 35.8076171875
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "bold",
+    "size": 12,
+    "actualBoundingBoxAscent": 12,
+    "actualBoundingBoxDescent": 3,
+    "width": 26.8564453125
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "bold",
+    "size": 24,
+    "actualBoundingBoxAscent": 21,
+    "actualBoundingBoxDescent": 6,
+    "width": 53.7119140625
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "bold",
+    "size": 32,
+    "actualBoundingBoxAscent": 28,
+    "actualBoundingBoxDescent": 8,
+    "width": 71.615234375
+  },
+  {
+    "family": "Noto Sans CJK SC",
+    "weight": "bold",
+    "size": 48,
+    "actualBoundingBoxAscent": 42,
+    "actualBoundingBoxDescent": 12,
+    "width": 107.423828125
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "normal",
+    "size": 12,
+    "actualBoundingBoxAscent": 12,
+    "actualBoundingBoxDescent": 3,
+    "width": 27.3720703125
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "normal",
+    "size": 16,
+    "actualBoundingBoxAscent": 14,
+    "actualBoundingBoxDescent": 4,
+    "width": 36.49609375
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "normal",
+    "size": 16,
+    "actualBoundingBoxAscent": 14,
+    "actualBoundingBoxDescent": 4,
+    "width": 36.49609375
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "normal",
+    "size": 12,
+    "actualBoundingBoxAscent": 12,
+    "actualBoundingBoxDescent": 3,
+    "width": 27.3720703125
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "normal",
+    "size": 24,
+    "actualBoundingBoxAscent": 21,
+    "actualBoundingBoxDescent": 6,
+    "width": 54.744140625
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "normal",
+    "size": 32,
+    "actualBoundingBoxAscent": 28,
+    "actualBoundingBoxDescent": 8,
+    "width": 72.9921875
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "normal",
+    "size": 48,
+    "actualBoundingBoxAscent": 41,
+    "actualBoundingBoxDescent": 13,
+    "width": 109.48828125
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "bold",
+    "size": 12,
+    "actualBoundingBoxAscent": 12,
+    "actualBoundingBoxDescent": 4,
+    "width": 28.0205078125
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "bold",
+    "size": 16,
+    "actualBoundingBoxAscent": 14,
+    "actualBoundingBoxDescent": 5,
+    "width": 37.359375
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "bold",
+    "size": 16,
+    "actualBoundingBoxAscent": 14,
+    "actualBoundingBoxDescent": 5,
+    "width": 37.359375
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "bold",
+    "size": 12,
+    "actualBoundingBoxAscent": 12,
+    "actualBoundingBoxDescent": 4,
+    "width": 28.0205078125
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "bold",
+    "size": 24,
+    "actualBoundingBoxAscent": 21,
+    "actualBoundingBoxDescent": 6,
+    "width": 56.0400390625
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "bold",
+    "size": 32,
+    "actualBoundingBoxAscent": 28,
+    "actualBoundingBoxDescent": 8,
+    "width": 74.720703125
+  },
+  {
+    "family": "Noto Serif CJK SC",
+    "weight": "bold",
+    "size": 48,
+    "actualBoundingBoxAscent": 41,
+    "actualBoundingBoxDescent": 12,
+    "width": 112.080078125
+  }
+]

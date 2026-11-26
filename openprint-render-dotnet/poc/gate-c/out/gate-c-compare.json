@@ -1,0 +1,475 @@
+{
+  "generatedAt": "2026-11-26T09:46:05.857Z",
+  "inputs": {
+    "node": {
+      "label": "node-pango-noto",
+      "platform": "linux",
+      "node": "v22.22.1",
+      "canvasVersion": "3.2.3",
+      "fonts": [
+        {
+          "file": "NotoSansCJKsc-Regular.otf",
+          "family": "Noto Sans CJK SC",
+          "weight": "normal",
+          "bytes": 16437364,
+          "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b"
+        },
+        {
+          "file": "NotoSansCJKsc-Bold.otf",
+          "family": "Noto Sans CJK SC",
+          "weight": "bold",
+          "bytes": 17002248,
+          "sha256": "b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a"
+        },
+        {
+          "file": "NotoSerifCJKsc-Regular.otf",
+          "family": "Noto Serif CJK SC",
+          "weight": "normal",
+          "bytes": 24543080,
+          "sha256": "2a2eae2628df83556c54018c41e20fa532c1b862c5256ae8b3f23feb918d12ca"
+        },
+        {
+          "file": "NotoSerifCJKsc-Bold.otf",
+          "family": "Noto Serif CJK SC",
+          "weight": "bold",
+          "bytes": 25521460,
+          "sha256": "8af07d4b6c2e82bcc72a30e066eaf295f11b9424f4aad2eaa9fe0e9c3b38fc73"
+        }
+      ],
+      "bundle": {
+        "path": "/mnt/d/工作目录/260817/openprint-render-dotnet/poc/gate-c/dist/layout.bundle.js",
+        "bytes": 2041871
+      }
+    },
+    "csharp": {
+      "label": "windows-x64",
+      "platform": "windows",
+      "runtime": ".NET 10.0.13",
+      "fonts": [
+        {
+          "file": "NotoSansCJKsc-Regular.otf",
+          "family": "Noto Sans CJK SC",
+          "weight": "normal",
+          "bytes": 16437364,
+          "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b"
+        },
+        {
+          "file": "NotoSansCJKsc-Bold.otf",
+          "family": "Noto Sans CJK SC",
+          "weight": "bold",
+          "bytes": 17002248,
+          "sha256": "b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a"
+        },
+        {
+          "file": "NotoSerifCJKsc-Regular.otf",
+          "family": "Noto Serif CJK SC",
+          "weight": "normal",
+          "bytes": 24543080,
+          "sha256": "2a2eae2628df83556c54018c41e20fa532c1b862c5256ae8b3f23feb918d12ca"
+        },
+        {
+          "file": "NotoSerifCJKsc-Bold.otf",
+          "family": "Noto Serif CJK SC",
+          "weight": "bold",
+          "bytes": 25521460,
+          "sha256": "8af07d4b6c2e82bcc72a30e066eaf295f11b9424f4aad2eaa9fe0e9c3b38fc73"
+        }
+      ],
+      "bundle": {
+        "path": "D:\\工作目录\\260817\\openprint-render-dotnet\\poc\\gate-c\\dist\\layout.bundle.js",
+        "bytes": 2041871
+      },
+      "measureCalls": 2846
+    }
+  },
+  "thresholds": {
+    "mm": 1e-9,
+    "rowHeightMaeMaxMm": 0.25,
+    "rowHeightMaxMm": 1,
+    "controlGeomMaxMm": 0.05,
+    "columnWidthMaxMm": 0.000001
+  },
+  "summary": {
+    "cases": 34,
+    "comparedPages": 78,
+    "comparedNodes": 336,
+    "comparedRows": 1003,
+    "comparedCells": 3576,
+    "byteIdenticalCases": 34,
+    "pageCountMismatch": 0,
+    "structuralMismatch": 0,
+    "contentMismatch": 0,
+    "warningsMismatch": 0,
+    "rowHeight": {
+      "samples": 0,
+      "maeMm": 0,
+      "maxMm": 0
+    },
+    "controlGeometry": {
+      "samples": 0,
+      "maxMm": 0
+    },
+    "columnWidth": {
+      "samples": 0,
+      "maxMm": 0
+    }
+  },
+  "pass": true,
+  "failures": [],
+  "pageCountMismatch": [],
+  "structural": [],
+  "contentMismatch": [],
+  "warningsMismatch": [],
+  "cases": [
+    {
+      "name": "empty-01-成品检验报告",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 24,
+      "csharpMs": 126,
+      "nodeBytes": 7190,
+      "csharpBytes": 7190,
+      "byteIdentical": true
+    },
+    {
+      "name": "sample-01-成品检验报告",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 17,
+      "csharpMs": 15,
+      "nodeBytes": 8292,
+      "csharpBytes": 8292,
+      "byteIdentical": true
+    },
+    {
+      "name": "stress-01-成品检验报告",
+      "nodePages": 3,
+      "csharpPages": 3,
+      "nodeMs": 39,
+      "csharpMs": 105,
+      "nodeBytes": 32830,
+      "csharpBytes": 32830,
+      "byteIdentical": true
+    },
+    {
+      "name": "empty-02-半成品检验报告",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 3,
+      "csharpMs": 19,
+      "nodeBytes": 5160,
+      "csharpBytes": 5160,
+      "byteIdentical": true
+    },
+    {
+      "name": "sample-02-半成品检验报告",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 10,
+      "csharpMs": 19,
+      "nodeBytes": 10159,
+      "csharpBytes": 10159,
+      "byteIdentical": true
+    },
+    {
+      "name": "stress-02-半成品检验报告",
+      "nodePages": 7,
+      "csharpPages": 7,
+      "nodeMs": 20,
+      "csharpMs": 181,
+      "nodeBytes": 72375,
+      "csharpBytes": 72375,
+      "byteIdentical": true
+    },
+    {
+      "name": "empty-03-原料检验报告0914",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 37,
+      "csharpMs": 315,
+      "nodeBytes": 121685,
+      "csharpBytes": 121685,
+      "byteIdentical": true
+    },
+    {
+      "name": "sample-03-原料检验报告0914",
+      "nodePages": 3,
+      "csharpPages": 3,
+      "nodeMs": 38,
+      "csharpMs": 681,
+      "nodeBytes": 157782,
+      "csharpBytes": 157782,
+      "byteIdentical": true
+    },
+    {
+      "name": "stress-03-原料检验报告0914",
+      "nodePages": 16,
+      "csharpPages": 16,
+      "nodeMs": 38,
+      "csharpMs": 461,
+      "nodeBytes": 419414,
+      "csharpBytes": 419414,
+      "byteIdentical": true
+    },
+    {
+      "name": "empty-04-物料001模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 7,
+      "csharpMs": 38,
+      "nodeBytes": 7596,
+      "csharpBytes": 7596,
+      "byteIdentical": true
+    },
+    {
+      "name": "sample-04-物料001模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 4,
+      "csharpMs": 44,
+      "nodeBytes": 8177,
+      "csharpBytes": 8177,
+      "byteIdentical": true
+    },
+    {
+      "name": "stress-04-物料001模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 45,
+      "nodeBytes": 8177,
+      "csharpBytes": 8177,
+      "byteIdentical": true
+    },
+    {
+      "name": "empty-05-物料标识模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 2,
+      "csharpMs": 4,
+      "nodeBytes": 5419,
+      "csharpBytes": 5419,
+      "byteIdentical": true
+    },
+    {
+      "name": "sample-05-物料标识模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 2,
+      "csharpMs": 24,
+      "nodeBytes": 6685,
+      "csharpBytes": 6685,
+      "byteIdentical": true
+    },
+    {
+      "name": "stress-05-物料标识模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 23,
+      "nodeBytes": 6685,
+      "csharpBytes": 6685,
+      "byteIdentical": true
+    },
+    {
+      "name": "empty-06-销购模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 3,
+      "nodeBytes": 2693,
+      "csharpBytes": 2693,
+      "byteIdentical": true
+    },
+    {
+      "name": "sample-06-销购模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 2,
+      "csharpMs": 2,
+      "nodeBytes": 2693,
+      "csharpBytes": 2693,
+      "byteIdentical": true
+    },
+    {
+      "name": "stress-06-销购模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 2,
+      "nodeBytes": 2693,
+      "csharpBytes": 2693,
+      "byteIdentical": true
+    },
+    {
+      "name": "empty-07-销售出库单模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 2,
+      "nodeBytes": 3145,
+      "csharpBytes": 3145,
+      "byteIdentical": true
+    },
+    {
+      "name": "sample-07-销售出库单模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 10,
+      "nodeBytes": 5200,
+      "csharpBytes": 5200,
+      "byteIdentical": true
+    },
+    {
+      "name": "stress-07-销售出库单模板",
+      "nodePages": 3,
+      "csharpPages": 3,
+      "nodeMs": 6,
+      "csharpMs": 51,
+      "nodeBytes": 30055,
+      "csharpBytes": 30055,
+      "byteIdentical": true
+    },
+    {
+      "name": "empty-08-销售出库单模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 3,
+      "nodeBytes": 9265,
+      "csharpBytes": 9265,
+      "byteIdentical": true
+    },
+    {
+      "name": "sample-08-销售出库单模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 1,
+      "csharpMs": 8,
+      "nodeBytes": 9398,
+      "csharpBytes": 9398,
+      "byteIdentical": true
+    },
+    {
+      "name": "stress-08-销售出库单模板",
+      "nodePages": 4,
+      "csharpPages": 4,
+      "nodeMs": 7,
+      "csharpMs": 71,
+      "nodeBytes": 41893,
+      "csharpBytes": 41893,
+      "byteIdentical": true
+    },
+    {
+      "name": "empty-09-半成品模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 1,
+      "nodeBytes": 3129,
+      "csharpBytes": 3129,
+      "byteIdentical": true
+    },
+    {
+      "name": "sample-09-半成品模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 2,
+      "csharpMs": 4,
+      "nodeBytes": 5355,
+      "csharpBytes": 5355,
+      "byteIdentical": true
+    },
+    {
+      "name": "stress-09-半成品模板",
+      "nodePages": 4,
+      "csharpPages": 4,
+      "nodeMs": 6,
+      "csharpMs": 44,
+      "nodeBytes": 33973,
+      "csharpBytes": 33973,
+      "byteIdentical": true
+    },
+    {
+      "name": "empty-10-奇怪模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 4,
+      "csharpMs": 7,
+      "nodeBytes": 11446,
+      "csharpBytes": 11446,
+      "byteIdentical": true
+    },
+    {
+      "name": "sample-10-奇怪模板",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 3,
+      "csharpMs": 13,
+      "nodeBytes": 16748,
+      "csharpBytes": 16748,
+      "byteIdentical": true
+    },
+    {
+      "name": "stress-10-奇怪模板",
+      "nodePages": 9,
+      "csharpPages": 9,
+      "nodeMs": 14,
+      "csharpMs": 79,
+      "nodeBytes": 143908,
+      "csharpBytes": 143908,
+      "byteIdentical": true
+    },
+    {
+      "name": "synth-qr",
+      "nodePages": 2,
+      "csharpPages": 2,
+      "nodeMs": 8,
+      "csharpMs": 150,
+      "nodeBytes": 15299,
+      "csharpBytes": 15299,
+      "byteIdentical": true
+    },
+    {
+      "name": "synth-nested",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 5,
+      "csharpMs": 4,
+      "nodeBytes": 4543,
+      "csharpBytes": 4543,
+      "byteIdentical": true
+    },
+    {
+      "name": "synth-mixed",
+      "nodePages": 1,
+      "csharpPages": 1,
+      "nodeMs": 0,
+      "csharpMs": 1,
+      "nodeBytes": 2633,
+      "csharpBytes": 2633,
+      "byteIdentical": true
+    },
+    {
+      "name": "synth-style-matrix",
+      "nodePages": 3,
+      "csharpPages": 3,
+      "nodeMs": 9,
+      "csharpMs": 26,
+      "nodeBytes": 33599,
+      "csharpBytes": 33599,
+      "byteIdentical": true
+    }
+  ],
+  "oldBaseline": {
+    "label": "node-microsoft-windows",
+    "cases": 34,
+    "byteIdenticalCases": 34,
+    "pageCountChanged": 0,
+    "rowHeightSamples": 1003,
+    "rowHeightMaxDeltaMm": 0,
+    "examples": [],
+    "note": "旧基线仅用于对比，不作为 Gate C 失败条件；行按两侧索引对齐，页数变化时仅供参考。"
+  }
+}

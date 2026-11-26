@@ -1,0 +1,132 @@
+{
+  "generatedAt": "2026-11-26T11:06:25.3634097\u002B00:00",
+  "label": "cold-win",
+  "platform": "Win32NT",
+  "os": "Microsoft Windows NT 10.0.26200.0",
+  "dotnet": "10.0.13",
+  "bundle": {
+    "path": "D:\\\u5DE5\u4F5C\u76EE\u5F55\\260817\\openprint-render-dotnet\\poc\\gate-c\\dist\\layout.bundle.js",
+    "bytes": 2041871
+  },
+  "prepareScriptMs": 626.234,
+  "startup": {
+    "startupBeforePipelineMs": 197.471,
+    "firstPreviewTotalMs": 1376.065,
+    "note": "firstPreviewTotalMs \u4ECE\u8FDB\u7A0B Main \u5165\u53E3\u8BA1\u65F6\uFF0C\u542B\u5B57\u4F53\u52A0\u8F7D/FontCheck/\u7ED8\u5236\u6808\u6784\u9020\u3001bundle \u8BFB\u53D6\u3001PrepareScript\u3001\u9996\u6B21\u5E03\u5C40\u002B\u7ED8\u5236\u002BPNG\uFF1B\u4E0D\u542B .NET \u5BBF\u4E3B\u542F\u52A8\u4E0E HTTP \u4F20\u8F93\u3002"
+  },
+  "targets": {
+    "previewP95Ms": 3000,
+    "coldStartMs": 5000
+  },
+  "dpi": 192,
+  "pageIndex": 0,
+  "repeat": 1,
+  "concurrency": {
+    "caseName": "bench-empty-01",
+    "workers": 1,
+    "iterationsPerWorker": 1,
+    "completed": 1,
+    "failed": 0,
+    "errors": [],
+    "wallMs": 159.213,
+    "throughputPagesPerSec": 6.281,
+    "totalMs": {
+      "count": 1,
+      "mean": 157.302,
+      "p50": 157.302,
+      "p95": 157.302,
+      "max": 157.302
+    },
+    "peakWorkingSetBytes": 327335936,
+    "pass": true,
+    "note": "\u5168\u94FE\u8DEF\u5E76\u53D1\uFF08\u6BCF\u4E2A worker \u72EC\u7ACB Jint Engine \u002B \u7ED8\u5236\u6808 \u002B \u5B57\u4F53\u6CE8\u518C\uFF09\uFF1B\u5185\u5B58\u5CF0\u503C\u6BD4\u751F\u4EA7\u5171\u4EAB\u5B57\u4F53\u66F4\u4FDD\u5B88\u3002"
+  },
+  "peakWorkingSetBytes": 327335936,
+  "managedAfterGcBytes": 47316464,
+  "cases": [
+    {
+      "name": "bench-empty-01",
+      "file": "empty",
+      "pages": 1,
+      "pageIndex": 0,
+      "pageNo": 1,
+      "dpi": 192,
+      "targetMs": 3000,
+      "targetP95Ms": 157.448,
+      "targetPass": true,
+      "repeats": 1,
+      "errors": [],
+      "measureCalls": 6,
+      "totalMs": {
+        "count": 1,
+        "mean": 157.448,
+        "p50": 157.448,
+        "p95": 157.448,
+        "max": 157.448
+      },
+      "engineCreateMs": {
+        "count": 1,
+        "mean": 0.133,
+        "p50": 0.133,
+        "p95": 0.133,
+        "max": 0.133
+      },
+      "scriptMs": {
+        "count": 1,
+        "mean": 55.392,
+        "p50": 55.392,
+        "p95": 55.392,
+        "max": 55.392
+      },
+      "layoutMs": {
+        "count": 1,
+        "mean": 8.305,
+        "p50": 8.305,
+        "p95": 8.305,
+        "max": 8.305
+      },
+      "parseMs": {
+        "count": 1,
+        "mean": 0.481,
+        "p50": 0.481,
+        "p95": 0.481,
+        "max": 0.481
+      },
+      "renderMs": {
+        "count": 1,
+        "mean": 4.479,
+        "p50": 4.479,
+        "p95": 4.479,
+        "max": 4.479
+      },
+      "encodeMs": {
+        "count": 1,
+        "mean": 88.185,
+        "p50": 88.185,
+        "p95": 88.185,
+        "max": 88.185
+      },
+      "gc": {
+        "gen0": 2,
+        "gen1": 2,
+        "gen2": 1
+      },
+      "allocatedBytes": 11221088,
+      "rawTotalMs": [
+        157.448
+      ],
+      "lastSample": {
+        "bytes": 33598,
+        "widthPx": 1587,
+        "heightPx": 2245
+      }
+    }
+  ],
+  "pass": true,
+  "checks": {
+    "previewP95": true,
+    "noErrors": true,
+    "coldStart": true,
+    "concurrencyNoOom": true
+  }
+}

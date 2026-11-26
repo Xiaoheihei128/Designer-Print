@@ -1,0 +1,152 @@
+{
+  "name": "bench-empty-01",
+  "template": {
+    "version": "1.0",
+    "document": {
+      "type": "report",
+      "page": {
+        "width": 210,
+        "height": 297,
+        "unit": "mm",
+        "orientation": "portrait",
+        "margin": {
+          "top": 20,
+          "bottom": 20,
+          "left": 20,
+          "right": 20
+        },
+        "backgroundColor": "#ffffff",
+        "watermark": {
+          "enabled": false,
+          "text": "OpenPrint",
+          "color": "#cccccc",
+          "fontSize": 16,
+          "rotation": 45,
+          "tile": false
+        }
+      },
+      "sections": [
+        {
+          "type": "body",
+          "components": [
+            {
+              "id": "ctl_mtcsegtr0109e8",
+              "left": 20,
+              "top": 56.94,
+              "width": 163.4,
+              "height": 14.2,
+              "angle": 0,
+              "type": "table",
+              "dataSource": "ReportItems",
+              "columns": [
+                {
+                  "id": "col_mtcsegtr02jqqi",
+                  "title": "列 1",
+                  "width": 60,
+                  "align": "center",
+                  "headerAlign": "center"
+                },
+                {
+                  "id": "col_mtcsegtr03cgye",
+                  "title": "列 2",
+                  "width": 60,
+                  "align": "center",
+                  "headerAlign": "center"
+                },
+                {
+                  "id": "col_mtcsegtr04dtvb",
+                  "title": "列 3",
+                  "width": 60,
+                  "align": "center",
+                  "headerAlign": "center"
+                }
+              ],
+              "options": {
+                "repeatHeader": true,
+                "repeatFooter": false,
+                "pageRows": "auto",
+                "borders": "all",
+                "verticalAlign": "middle",
+                "defaultCellStyle": {
+                  "align": "center"
+                },
+                "fixBottomRows": "fill",
+                "vMerge": {
+                  "columns": [
+                    "col_mtcsegtr02jqqi"
+                  ]
+                }
+              },
+              "cells": [
+                [
+                  {
+                    "text": "列 1",
+                    "style": {
+                      "align": "center",
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "列 2",
+                    "style": {
+                      "align": "center",
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "列 3",
+                    "style": {
+                      "align": "center",
+                      "bold": true
+                    }
+                  }
+                ],
+                [
+                  {
+                    "contentType": "variable",
+                    "field": "ReportItems[].InspectionResultName",
+                    "segments": [
+                      {
+                        "kind": "field",
+                        "path": "ReportItems[].InspectionResultName"
+                      }
+                    ]
+                  },
+                  {
+                    "contentType": "variable",
+                    "field": "ReportItems[].AnalysisItem",
+                    "segments": [
+                      {
+                        "kind": "field",
+                        "path": "ReportItems[].AnalysisItem"
+                      }
+                    ]
+                  },
+                  {
+                    "contentType": "variable",
+                    "field": "ReportItems[].TestStandard",
+                    "segments": [
+                      {
+                        "kind": "field",
+                        "path": "ReportItems[].TestStandard"
+                      }
+                    ]
+                  }
+                ]
+              ],
+              "headerRows": 1,
+              "staticRows": 0,
+              "designRows": 0,
+              "printable": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "data": {},
+  "options": {
+    "maxPages": 50,
+    "rowSpanHeight": "expand"
+  }
+}

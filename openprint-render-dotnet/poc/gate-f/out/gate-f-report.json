@@ -1,0 +1,368 @@
+{
+  "generatedAt": "2026-11-26T11:09:28.271Z",
+  "gate": "F",
+  "targets": {
+    "emptyLayoutP95Ms": 600,
+    "rows120SinglePageLayoutP95Ms": 3000,
+    "render192P95Ms": 2000,
+    "previewP95Ms": 3000,
+    "concurrency2PeakBytes": 2147483648,
+    "coldStartSeconds": 5
+  },
+  "scope": {
+    "httpHost": false,
+    "note": "PoC 没有 Kestrel/HMAC/队列宿主；/preview 端到端在进程内测到“布局+反序列化+绘制+PNG编码”。HTTP 传输、鉴权、排队与缓存未计入。",
+    "enginePolicy": "每请求新建 Engine；PrepareScript 只解析一次，prepared AST 跨 Engine/线程复用。",
+    "concurrencyPolicy": "每个 worker 独立 Jint Engine、字体注册与绘制栈（比生产共享字体更保守）。"
+  },
+  "platforms": {
+    "windows": {
+      "label": "windows-selfcontained",
+      "environment": {
+        "platform": "windows",
+        "runtime": ".NET 10.0.13",
+        "os": "Microsoft Windows NT 10.0.26200.0",
+        "dotnet": "10.0.13"
+      },
+      "measurements": {
+        "emptyLayout": {
+          "p95Ms": 82.441,
+          "targetMs": 600,
+          "pages": 1
+        },
+        "rows120A4Layout": {
+          "p95Ms": 60.722,
+          "pages": 5
+        },
+        "rows120SinglePageLayout": {
+          "p95Ms": 61.261,
+          "targetMs": 3000,
+          "pages": 1
+        },
+        "render192": {
+          "p95Ms": 100.318,
+          "renderMs": 6.612,
+          "encodeMs": 94.175,
+          "targetMs": 2000,
+          "bytes": 87286
+        },
+        "preview": {
+          "targetMs": 3000,
+          "worstP95Ms": 873.716,
+          "cases": {
+            "bench-empty-01": 179.833,
+            "bench-rows-120-a4": 211.416,
+            "bench-rows-120-singlepage": 873.716
+          },
+          "note": "进程内 Jint 布局 + LayoutResult 反序列化 + Skia 绘制 + PNG；不含 HTTP/鉴权/队列/网络。"
+        },
+        "concurrency2": {
+          "scenario": "full preview pipeline",
+          "workers": 2,
+          "completed": 40,
+          "failed": 0,
+          "peakWorkingSetBytes": 453894144,
+          "peakMiB": 432.9,
+          "wallMs": 4328.117,
+          "p95Ms": 267.206,
+          "targetBytes": 2147483648
+        },
+        "coldStart": {
+          "wallSeconds": 2.381,
+          "targetSeconds": 5,
+          "internalFirstPreviewMs": 1376.065
+        },
+        "jint": {
+          "prepareScriptMs": 543.459,
+          "memoryProbe": {
+            "probeCase": "bench-empty-01",
+            "managedBeforeBytes": 50244896,
+            "managedAfterEngineBytes": 50339032,
+            "managedAfterBundleBytes": 92949008,
+            "managedAfterLayoutBytes": 96453384,
+            "managedLayoutDeltaBytes": 3504376,
+            "probePages": 1
+          },
+          "limits": {
+            "perEngineMemoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180,
+            "exactExecutedStatementsAvailable": false,
+            "note": "Jint 4.18.1 公开 API 不暴露已执行语句数；这里记录配置上限，基准期间未触发 StatementsCountOverflowException。"
+          },
+          "modes": {
+            "empty": {
+              "reuseP95Ms": 4.685,
+              "newPreparedP95Ms": 82.441,
+              "newExecuteP95Ms": 213.436
+            },
+            "rows120A4": {
+              "reuseP95Ms": 44.008,
+              "newPreparedP95Ms": 60.722,
+              "newExecuteP95Ms": 240.263
+            },
+            "rows120SinglePage": {
+              "reuseP95Ms": 42.948,
+              "newPreparedP95Ms": 61.261,
+              "newExecuteP95Ms": 241.314
+            },
+            "gc": {
+              "reuse": {
+                "gen0": 47,
+                "gen1": 20,
+                "gen2": 0
+              },
+              "new-prepared": {
+                "gen0": 50,
+                "gen1": 20,
+                "gen2": 0
+              },
+              "new-execute": {
+                "gen0": 145,
+                "gen1": 110,
+                "gen2": 10
+              }
+            }
+          },
+          "pipelineBreakdown": {
+            "bench-empty-01": {
+              "engineCreateP95Ms": 0.112,
+              "scriptP95Ms": 64.531,
+              "layoutP95Ms": 12.436,
+              "parseP95Ms": 0.417,
+              "renderP95Ms": 9.088,
+              "encodeP95Ms": 87.477,
+              "gc": {
+                "gen0": 11,
+                "gen1": 8,
+                "gen2": 1
+              },
+              "allocatedBytes": 104583328
+            },
+            "bench-rows-120-a4": {
+              "engineCreateP95Ms": 0.127,
+              "scriptP95Ms": 10.744,
+              "layoutP95Ms": 84.718,
+              "parseP95Ms": 0.496,
+              "renderP95Ms": 14.846,
+              "encodeP95Ms": 122.995,
+              "gc": {
+                "gen0": 58,
+                "gen1": 22,
+                "gen2": 1
+              },
+              "allocatedBytes": 605357984
+            },
+            "bench-rows-120-singlepage": {
+              "engineCreateP95Ms": 0.119,
+              "scriptP95Ms": 10.702,
+              "layoutP95Ms": 80.319,
+              "parseP95Ms": 0.661,
+              "renderP95Ms": 51.582,
+              "encodeP95Ms": 764.734,
+              "gc": {
+                "gen0": 91,
+                "gen1": 23,
+                "gen2": 2
+              },
+              "allocatedBytes": 984686800
+            }
+          }
+        }
+      },
+      "checks": {
+        "emptyLayoutP95": true,
+        "rows120SinglePageLayoutP95": true,
+        "render192P95": true,
+        "previewP95": true,
+        "concurrency2": true,
+        "coldStart": true,
+        "noErrors": true
+      },
+      "pass": true
+    },
+    "linux": {
+      "label": "linux-selfcontained",
+      "environment": {
+        "platform": "linux",
+        "runtime": ".NET 10.0.13",
+        "os": "Unix 6.18.33.2",
+        "dotnet": "10.0.13"
+      },
+      "measurements": {
+        "emptyLayout": {
+          "p95Ms": 91.04,
+          "targetMs": 600,
+          "pages": 1
+        },
+        "rows120A4Layout": {
+          "p95Ms": 59.355,
+          "pages": 5
+        },
+        "rows120SinglePageLayout": {
+          "p95Ms": 57.339,
+          "targetMs": 3000,
+          "pages": 1
+        },
+        "render192": {
+          "p95Ms": 97.165,
+          "renderMs": 7.939,
+          "encodeMs": 90.048,
+          "targetMs": 2000,
+          "bytes": 115043
+        },
+        "preview": {
+          "targetMs": 3000,
+          "worstP95Ms": 855.936,
+          "cases": {
+            "bench-empty-01": 167.075,
+            "bench-rows-120-a4": 190.813,
+            "bench-rows-120-singlepage": 855.936
+          },
+          "note": "进程内 Jint 布局 + LayoutResult 反序列化 + Skia 绘制 + PNG；不含 HTTP/鉴权/队列/网络。"
+        },
+        "concurrency2": {
+          "scenario": "full preview pipeline",
+          "workers": 2,
+          "completed": 40,
+          "failed": 0,
+          "peakWorkingSetBytes": 588374016,
+          "peakMiB": 561.1,
+          "wallMs": 3751.231,
+          "p95Ms": 218.952,
+          "targetBytes": 2147483648
+        },
+        "coldStart": {
+          "wallSeconds": 2.254,
+          "targetSeconds": 5,
+          "internalFirstPreviewMs": 1626.08
+        },
+        "jint": {
+          "prepareScriptMs": 656.032,
+          "memoryProbe": {
+            "probeCase": "bench-empty-01",
+            "managedBeforeBytes": 53191864,
+            "managedAfterEngineBytes": 53286000,
+            "managedAfterBundleBytes": 95853592,
+            "managedAfterLayoutBytes": 99379056,
+            "managedLayoutDeltaBytes": 3525464,
+            "probePages": 1
+          },
+          "limits": {
+            "perEngineMemoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180,
+            "exactExecutedStatementsAvailable": false,
+            "note": "Jint 4.18.1 公开 API 不暴露已执行语句数；这里记录配置上限，基准期间未触发 StatementsCountOverflowException。"
+          },
+          "modes": {
+            "empty": {
+              "reuseP95Ms": 5.589,
+              "newPreparedP95Ms": 91.04,
+              "newExecuteP95Ms": 199.558
+            },
+            "rows120A4": {
+              "reuseP95Ms": 43.312,
+              "newPreparedP95Ms": 59.355,
+              "newExecuteP95Ms": 232.454
+            },
+            "rows120SinglePage": {
+              "reuseP95Ms": 42.02,
+              "newPreparedP95Ms": 57.339,
+              "newExecuteP95Ms": 222.677
+            },
+            "gc": {
+              "reuse": {
+                "gen0": 47,
+                "gen1": 20,
+                "gen2": 0
+              },
+              "new-prepared": {
+                "gen0": 50,
+                "gen1": 16,
+                "gen2": 0
+              },
+              "new-execute": {
+                "gen0": 144,
+                "gen1": 109,
+                "gen2": 9
+              }
+            }
+          },
+          "pipelineBreakdown": {
+            "bench-empty-01": {
+              "engineCreateP95Ms": 0.144,
+              "scriptP95Ms": 66.568,
+              "layoutP95Ms": 13.373,
+              "parseP95Ms": 0.39,
+              "renderP95Ms": 7.295,
+              "encodeP95Ms": 89.507,
+              "gc": {
+                "gen0": 10,
+                "gen1": 5,
+                "gen2": 0
+              },
+              "allocatedBytes": 104695688
+            },
+            "bench-rows-120-a4": {
+              "engineCreateP95Ms": 0.162,
+              "scriptP95Ms": 11.625,
+              "layoutP95Ms": 72.896,
+              "parseP95Ms": 2.413,
+              "renderP95Ms": 13.004,
+              "encodeP95Ms": 109.658,
+              "gc": {
+                "gen0": 58,
+                "gen1": 23,
+                "gen2": 2
+              },
+              "allocatedBytes": 609541848
+            },
+            "bench-rows-120-singlepage": {
+              "engineCreateP95Ms": 0.117,
+              "scriptP95Ms": 9.904,
+              "layoutP95Ms": 61.842,
+              "parseP95Ms": 0.474,
+              "renderP95Ms": 58.786,
+              "encodeP95Ms": 748.598,
+              "gc": {
+                "gen0": 91,
+                "gen1": 23,
+                "gen2": 2
+              },
+              "allocatedBytes": 1013860616
+            }
+          }
+        }
+      },
+      "checks": {
+        "emptyLayoutP95": true,
+        "rows120SinglePageLayoutP95": true,
+        "render192P95": true,
+        "previewP95": true,
+        "concurrency2": true,
+        "coldStart": true,
+        "noErrors": true
+      },
+      "pass": true
+    }
+  },
+  "gateE": {
+    "pass": true,
+    "checks": {
+      "gateCStructuralHash": true,
+      "gateDPageSize": true,
+      "gateDScanConsistency": true,
+      "sameFontProfile": true,
+      "noNodeInPublish": true
+    },
+    "note": "见 poc/gate-e/out/gate-e-report.json；Linux 通过 WSL2 Ubuntu 26.04 运行，不是容器。"
+  },
+  "gateDStatus": {
+    "pass": false,
+    "pixel": "23/30 within Gate D thresholds (96dpi 11/15, 192dpi 12/15) — Node baseline vs C#",
+    "scan": "26/44 decoded on both platforms; case 31 QR/barcode cache collision — see README Gate D",
+    "note": "Gate E/F 不会升级或掩盖 Gate D 的部分通过状态。"
+  },
+  "pass": true
+}

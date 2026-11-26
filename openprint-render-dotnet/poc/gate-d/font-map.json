@@ -1,0 +1,53 @@
+{
+  "note": "Gate D 开源字体族名映射（Node 基线 与 C# 绘制 共用，防止两侧族名判定漂移）。键 = CSS family list 中的单个 token：小写、去引号、去首尾空白。",
+  "sans": {
+    "family": "Noto Sans CJK SC",
+    "regular": "NotoSansCJKsc-Regular.otf",
+    "bold": "NotoSansCJKsc-Bold.otf"
+  },
+  "serif": {
+    "family": "Noto Serif CJK SC",
+    "regular": "NotoSerifCJKsc-Regular.otf",
+    "bold": "NotoSerifCJKsc-Bold.otf"
+  },
+  "tokens": {
+    "microsoft yahei": "sans",
+    "微软雅黑": "sans",
+    "source han sans cn": "sans",
+    "source han sans sc": "sans",
+    "source han sans": "sans",
+    "思源黑体": "sans",
+    "pingfang sc": "sans",
+    "pingfang": "sans",
+    "苹方": "sans",
+    "noto sans cjk sc": "sans",
+    "noto sans cjk": "sans",
+    "noto sans": "sans",
+    "simhei": "sans",
+    "黑体": "sans",
+    "arial": "sans",
+    "helvetica": "sans",
+    "helvetica neue": "sans",
+    "tahoma": "sans",
+    "verdana": "sans",
+    "sans-serif": "sans",
+    "system-ui": "sans",
+    "ui-sans-serif": "sans",
+    "sans": "sans",
+    "simsun": "serif",
+    "宋体": "serif",
+    "source han serif cn": "serif",
+    "source han serif sc": "serif",
+    "source han serif": "serif",
+    "思源宋体": "serif",
+    "noto serif cjk sc": "serif",
+    "noto serif cjk": "serif",
+    "noto serif": "serif",
+    "times new roman": "serif",
+    "times": "serif",
+    "georgia": "serif",
+    "serif": "serif",
+    "ui-serif": "serif"
+  },
+  "fallbackSerifRegex": "serif|宋|song|simsun"
+}

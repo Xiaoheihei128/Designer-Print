@@ -1,0 +1,34 @@
+# .NET / Node 构建产物
+bin/
+obj/
+node_modules/
+dist/
+
+# Gate 生成物：仅保留 Gate 报告 JSON，其余布局输出、PNG、实验数据不入库
+poc/gate-*/out/**
+!poc/gate-a/out/gate-a-result.json
+!poc/gate-a/out/gate-a-cases-result.json
+!poc/gate-b/out/gate-b-compare.json
+!poc/gate-c/out/gate-c-compare.json
+!poc/gate-d/out/gate-d-report.json
+!poc/gate-d/out/node-font-metrics.json
+!poc/gate-e/out/gate-e-report.json
+!poc/gate-e/out/gate-e-pixel-diff.json
+!poc/gate-f/out/gate-c-bench.json
+!poc/gate-f/out/gate-d-bench.json
+!poc/gate-f/out/gate-f-cold-win.json
+!poc/gate-f/out/gate-f-report.json
+!poc/gate-f/out/gate-pipeline-bench.json
+!poc/gate-f/out/linux/
+!poc/gate-f/out/linux/gate-c-bench.json
+!poc/gate-f/out/linux/gate-d-bench.json
+!poc/gate-f/out/linux/gate-f-cold-linux.json
+!poc/gate-f/out/linux/gate-pipeline-bench.json
+
+# 字体二进制不入库（清单与许可证见 runtime/fonts/）
+runtime/fonts/*.otf
+runtime/fonts/*.ttf
+
+# 本地发布/临时产物
+publish/
+*.log

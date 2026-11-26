@@ -1,0 +1,14 @@
+{
+  "measuredAt": "2026-11-26",
+  "note": "外部计时：self-contained 进程从启动到做完 1 次预热 + 1 次测量 + 1 次并发(1 worker) 的 /preview 管线后退出；包含 .NET 运行时启动、字体加载、bundle 读取、PrepareScript、首次布局/绘制/PNG。比只做一次“ready”更严格。",
+  "windows": {
+    "wallSeconds": 2.381,
+    "internalFirstPreviewMs": 1376.065,
+    "command": "time d:/tmp/openprint-gate-f/publish/windows/gate-d/GateD.exe --pipeline --pipeline-cases poc/gate-f/cases --pipeline-case empty --pipeline-bundle poc/gate-c/dist/layout.bundle.js --bench-repeat 1 --bench-concurrency 1 --font-dir runtime/fonts --font-map poc/gate-d/font-map.json --pipeline-out d:/tmp/gate-f-cold-win.json --label cold-win"
+  },
+  "linux": {
+    "wallSeconds": 2.254,
+    "internalFirstPreviewMs": 1626.08,
+    "command": "time ./publish/gate-d/GateD --pipeline --pipeline-cases gate-f-cases --pipeline-case empty --pipeline-bundle layout.bundle.js --bench-repeat 1 --bench-concurrency 1 --font-dir fonts --font-map font-map.json --pipeline-out out/gate-f-cold-linux.json --label cold-linux"
+  }
+}

@@ -1,0 +1,696 @@
+{
+  "generatedAt": "2026-11-26T11:04:01.9171998\u002B00:00",
+  "label": "linux-selfcontained",
+  "platform": "linux",
+  "runtime": ".NET 10.0.13",
+  "repeat": 20,
+  "bundle": {
+    "path": "/home/lenovo/openprint-gate-f/layout.bundle.js",
+    "bytes": 2041871
+  },
+  "prepareScriptMs": 656.0319,
+  "startup": {
+    "fontsAndBundleMs": 175.2555,
+    "prepareScriptMs": 656.0319,
+    "firstLayoutTotalMs": 1359.2228,
+    "note": "firstLayoutTotalMs \u4ECE\u8FDB\u7A0B Main \u5165\u53E3\u8BA1\u65F6\uFF0C\u542B\u5B57\u4F53\u52A0\u8F7D\u3001bundle \u8BFB\u53D6\u3001PrepareScript\u3001Engine \u521B\u5EFA\u548C\u9996\u6B21\u5E03\u5C40\uFF1B\u4E0D\u542B .NET \u5BBF\u4E3B\u542F\u52A8\u3002"
+  },
+  "memoryProbe": {
+    "probeCase": "bench-empty-01",
+    "managedBeforeBytes": 53191864,
+    "managedAfterEngineBytes": 53286000,
+    "managedAfterBundleBytes": 95853592,
+    "managedAfterLayoutBytes": 99379056,
+    "managedLayoutDeltaBytes": 3525464,
+    "probePages": 1
+  },
+  "limits": {
+    "perEngineMemoryBytes": 536870912,
+    "maxStatements": 80000000,
+    "timeoutSeconds": 180,
+    "exactExecutedStatementsAvailable": false,
+    "note": "Jint 4.18.1 \u516C\u5F00 API \u4E0D\u66B4\u9732\u5DF2\u6267\u884C\u8BED\u53E5\u6570\uFF1B\u8FD9\u91CC\u8BB0\u5F55\u914D\u7F6E\u4E0A\u9650\uFF0C\u57FA\u51C6\u671F\u95F4\u672A\u89E6\u53D1 StatementsCountOverflowException\u3002"
+  },
+  "cases": [
+    {
+      "name": "bench-empty-01",
+      "pages": 1,
+      "targetMs": 600,
+      "targetMode": "new-prepared",
+      "targetP95Ms": 91.04,
+      "targetPass": true,
+      "modes": [
+        {
+          "mode": "reuse",
+          "repeats": 20,
+          "errors": [],
+          "totalMs": {
+            "count": 20,
+            "mean": 5.23,
+            "p50": 4.559,
+            "p95": 5.589,
+            "max": 15.96
+          },
+          "createMs": {
+            "count": 20,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "scriptMs": {
+            "count": 20,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "layoutMs": {
+            "count": 20,
+            "mean": 5.23,
+            "p50": 4.559,
+            "p95": 5.589,
+            "max": 15.96
+          },
+          "rawTotalMs": [
+            5.188,
+            4.958,
+            4.756,
+            15.96,
+            4.608,
+            5.589,
+            4.93,
+            4.448,
+            4.809,
+            5.365,
+            4.536,
+            4.428,
+            4.641,
+            4.559,
+            4.418,
+            4.099,
+            4.434,
+            4.487,
+            4.224,
+            4.161
+          ],
+          "layoutCalls": 63,
+          "gc": {
+            "gen0": 6,
+            "gen1": 6,
+            "gen2": 1
+          },
+          "allocatedBytes": 55314640,
+          "managedAfterGcBytes": 138776656,
+          "peakWorkingSetBytes": 299540480,
+          "workingSetBytes": 273457152,
+          "engineLimits": {
+            "memoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180
+          }
+        },
+        {
+          "mode": "new-prepared",
+          "repeats": 20,
+          "errors": [],
+          "totalMs": {
+            "count": 20,
+            "mean": 57.994,
+            "p50": 51.271,
+            "p95": 91.04,
+            "max": 91.205
+          },
+          "createMs": {
+            "count": 20,
+            "mean": 0.053,
+            "p50": 0.049,
+            "p95": 0.069,
+            "max": 0.077
+          },
+          "scriptMs": {
+            "count": 20,
+            "mean": 49.525,
+            "p50": 44.093,
+            "p95": 80.178,
+            "max": 81.699
+          },
+          "layoutMs": {
+            "count": 20,
+            "mean": 8.417,
+            "p50": 7.946,
+            "p95": 11.135,
+            "max": 12.253
+          },
+          "rawTotalMs": [
+            44.484,
+            45.507,
+            41.511,
+            47.458,
+            46.732,
+            41.933,
+            46.618,
+            51.271,
+            55.754,
+            53.894,
+            52.332,
+            53.007,
+            52.285,
+            50.306,
+            49.457,
+            91.205,
+            91.035,
+            91.04,
+            86.862,
+            67.194
+          ],
+          "layoutCalls": 63,
+          "gc": {
+            "gen0": 8,
+            "gen1": 5,
+            "gen2": 0
+          },
+          "allocatedBytes": 87107976,
+          "managedAfterGcBytes": 99219088,
+          "peakWorkingSetBytes": 299540480,
+          "workingSetBytes": 261697536,
+          "engineLimits": {
+            "memoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180
+          }
+        },
+        {
+          "mode": "new-execute",
+          "repeats": 20,
+          "errors": [],
+          "totalMs": {
+            "count": 20,
+            "mean": 163.2,
+            "p50": 161.791,
+            "p95": 199.558,
+            "max": 209.713
+          },
+          "createMs": {
+            "count": 20,
+            "mean": 0.056,
+            "p50": 0.048,
+            "p95": 0.094,
+            "max": 0.109
+          },
+          "scriptMs": {
+            "count": 20,
+            "mean": 143.507,
+            "p50": 142.158,
+            "p95": 165.423,
+            "max": 184.317
+          },
+          "layoutMs": {
+            "count": 20,
+            "mean": 19.637,
+            "p50": 14.666,
+            "p95": 37.52,
+            "max": 39.484
+          },
+          "rawTotalMs": [
+            173.631,
+            193.063,
+            141.776,
+            165.721,
+            174.031,
+            166.947,
+            150.328,
+            128.554,
+            199.558,
+            131.571,
+            157.013,
+            152.703,
+            143.372,
+            209.713,
+            161.791,
+            184.1,
+            128.225,
+            179.003,
+            157.946,
+            164.951
+          ],
+          "layoutCalls": 63,
+          "gc": {
+            "gen0": 101,
+            "gen1": 100,
+            "gen2": 9
+          },
+          "allocatedBytes": 1012549584,
+          "managedAfterGcBytes": 138899872,
+          "peakWorkingSetBytes": 388911104,
+          "workingSetBytes": 329166848,
+          "engineLimits": {
+            "memoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180
+          }
+        }
+      ]
+    },
+    {
+      "name": "bench-rows-120-a4",
+      "pages": 5,
+      "targetMs": 3000,
+      "targetMode": "new-prepared",
+      "targetP95Ms": 59.355,
+      "targetPass": true,
+      "modes": [
+        {
+          "mode": "reuse",
+          "repeats": 20,
+          "errors": [],
+          "totalMs": {
+            "count": 20,
+            "mean": 40.684,
+            "p50": 40.479,
+            "p95": 43.312,
+            "max": 49.038
+          },
+          "createMs": {
+            "count": 20,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "scriptMs": {
+            "count": 20,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "layoutMs": {
+            "count": 20,
+            "mean": 40.684,
+            "p50": 40.479,
+            "p95": 43.312,
+            "max": 49.038
+          },
+          "rawTotalMs": [
+            49.038,
+            42.391,
+            42.701,
+            42.652,
+            39.566,
+            41.602,
+            40.491,
+            43.312,
+            41.469,
+            40.479,
+            38.367,
+            42.454,
+            41.294,
+            39.927,
+            37.972,
+            36.152,
+            36.887,
+            36.749,
+            39.948,
+            40.22
+          ],
+          "layoutCalls": 7623,
+          "gc": {
+            "gen0": 47,
+            "gen1": 20,
+            "gen2": 0
+          },
+          "allocatedBytes": 500250960,
+          "managedAfterGcBytes": 140947656,
+          "peakWorkingSetBytes": 388911104,
+          "workingSetBytes": 313815040,
+          "engineLimits": {
+            "memoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180
+          }
+        },
+        {
+          "mode": "new-prepared",
+          "repeats": 20,
+          "errors": [],
+          "totalMs": {
+            "count": 20,
+            "mean": 54.435,
+            "p50": 53.686,
+            "p95": 59.355,
+            "max": 59.692
+          },
+          "createMs": {
+            "count": 20,
+            "mean": 0.049,
+            "p50": 0.046,
+            "p95": 0.068,
+            "max": 0.082
+          },
+          "scriptMs": {
+            "count": 20,
+            "mean": 9.015,
+            "p50": 8.396,
+            "p95": 11.588,
+            "max": 11.602
+          },
+          "layoutMs": {
+            "count": 20,
+            "mean": 45.371,
+            "p50": 45.19,
+            "p95": 50.994,
+            "max": 51.341
+          },
+          "rawTotalMs": [
+            52.404,
+            51.095,
+            57.92,
+            59.07,
+            53.686,
+            54.955,
+            49.92,
+            57.222,
+            58.988,
+            50.642,
+            51.827,
+            50.294,
+            48.465,
+            57.923,
+            59.692,
+            59.355,
+            51.472,
+            56.294,
+            51.547,
+            55.926
+          ],
+          "layoutCalls": 7623,
+          "gc": {
+            "gen0": 50,
+            "gen1": 19,
+            "gen2": 0
+          },
+          "allocatedBytes": 532829968,
+          "managedAfterGcBytes": 100707280,
+          "peakWorkingSetBytes": 388911104,
+          "workingSetBytes": 304410624,
+          "engineLimits": {
+            "memoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180
+          }
+        },
+        {
+          "mode": "new-execute",
+          "repeats": 20,
+          "errors": [],
+          "totalMs": {
+            "count": 20,
+            "mean": 192.313,
+            "p50": 186.619,
+            "p95": 232.454,
+            "max": 258.435
+          },
+          "createMs": {
+            "count": 20,
+            "mean": 0.056,
+            "p50": 0.025,
+            "p95": 0.104,
+            "max": 0.281
+          },
+          "scriptMs": {
+            "count": 20,
+            "mean": 116.627,
+            "p50": 110.39,
+            "p95": 144.695,
+            "max": 162.298
+          },
+          "layoutMs": {
+            "count": 20,
+            "mean": 75.631,
+            "p50": 70.119,
+            "p95": 118.842,
+            "max": 134.354
+          },
+          "rawTotalMs": [
+            191.1,
+            198.963,
+            176.008,
+            258.435,
+            169.517,
+            209.567,
+            167.169,
+            159.796,
+            215.032,
+            182.304,
+            201.364,
+            155.001,
+            220.266,
+            161.2,
+            213.217,
+            176.526,
+            189.912,
+            186.619,
+            181.819,
+            232.454
+          ],
+          "layoutCalls": 7623,
+          "gc": {
+            "gen0": 144,
+            "gen1": 109,
+            "gen2": 9
+          },
+          "allocatedBytes": 1460477240,
+          "managedAfterGcBytes": 140457648,
+          "peakWorkingSetBytes": 406093824,
+          "workingSetBytes": 322859008,
+          "engineLimits": {
+            "memoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180
+          }
+        }
+      ]
+    },
+    {
+      "name": "bench-rows-120-singlepage",
+      "pages": 1,
+      "targetMs": 3000,
+      "targetMode": "new-prepared",
+      "targetP95Ms": 57.339,
+      "targetPass": true,
+      "modes": [
+        {
+          "mode": "reuse",
+          "repeats": 20,
+          "errors": [],
+          "totalMs": {
+            "count": 20,
+            "mean": 39.887,
+            "p50": 39.586,
+            "p95": 42.02,
+            "max": 44.166
+          },
+          "createMs": {
+            "count": 20,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "scriptMs": {
+            "count": 20,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "layoutMs": {
+            "count": 20,
+            "mean": 39.887,
+            "p50": 39.586,
+            "p95": 42.02,
+            "max": 44.166
+          },
+          "rawTotalMs": [
+            44.166,
+            37.757,
+            38.68,
+            40.065,
+            41.308,
+            38.9,
+            39.586,
+            39.831,
+            38.782,
+            37.592,
+            38.907,
+            39.862,
+            40.163,
+            42.02,
+            40.893,
+            38.325,
+            39.027,
+            39.027,
+            41.394,
+            41.45
+          ],
+          "layoutCalls": 7623,
+          "gc": {
+            "gen0": 47,
+            "gen1": 20,
+            "gen2": 0
+          },
+          "allocatedBytes": 498316856,
+          "managedAfterGcBytes": 140976936,
+          "peakWorkingSetBytes": 406093824,
+          "workingSetBytes": 322965504,
+          "engineLimits": {
+            "memoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180
+          }
+        },
+        {
+          "mode": "new-prepared",
+          "repeats": 20,
+          "errors": [],
+          "totalMs": {
+            "count": 20,
+            "mean": 53.549,
+            "p50": 54.025,
+            "p95": 57.339,
+            "max": 58.278
+          },
+          "createMs": {
+            "count": 20,
+            "mean": 0.024,
+            "p50": 0.023,
+            "p95": 0.04,
+            "max": 0.04
+          },
+          "scriptMs": {
+            "count": 20,
+            "mean": 8.842,
+            "p50": 8.287,
+            "p95": 11.329,
+            "max": 11.361
+          },
+          "layoutMs": {
+            "count": 20,
+            "mean": 44.683,
+            "p50": 43.37,
+            "p95": 49.052,
+            "max": 49.987
+          },
+          "rawTotalMs": [
+            54.197,
+            54.324,
+            55.59,
+            58.278,
+            49.931,
+            56.281,
+            51.135,
+            54.025,
+            51.671,
+            57.339,
+            50.326,
+            51.278,
+            56.902,
+            54.153,
+            55.935,
+            50.301,
+            52.104,
+            55.676,
+            50.383,
+            51.154
+          ],
+          "layoutCalls": 7623,
+          "gc": {
+            "gen0": 50,
+            "gen1": 16,
+            "gen2": 0
+          },
+          "allocatedBytes": 531785856,
+          "managedAfterGcBytes": 100721760,
+          "peakWorkingSetBytes": 406093824,
+          "workingSetBytes": 305922048,
+          "engineLimits": {
+            "memoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180
+          }
+        },
+        {
+          "mode": "new-execute",
+          "repeats": 20,
+          "errors": [],
+          "totalMs": {
+            "count": 20,
+            "mean": 186.52,
+            "p50": 177.981,
+            "p95": 222.677,
+            "max": 234.803
+          },
+          "createMs": {
+            "count": 20,
+            "mean": 0.024,
+            "p50": 0.023,
+            "p95": 0.03,
+            "max": 0.051
+          },
+          "scriptMs": {
+            "count": 20,
+            "mean": 112.814,
+            "p50": 107.317,
+            "p95": 146.971,
+            "max": 157.571
+          },
+          "layoutMs": {
+            "count": 20,
+            "mean": 73.682,
+            "p50": 73.3,
+            "p95": 98.832,
+            "max": 106.472
+          },
+          "rawTotalMs": [
+            165.671,
+            212.979,
+            158.381,
+            222.677,
+            159.047,
+            213.623,
+            161.296,
+            188.796,
+            182.064,
+            167.633,
+            234.803,
+            156.9,
+            213.092,
+            182.705,
+            175.348,
+            156.148,
+            219.67,
+            166.309,
+            215.283,
+            177.981
+          ],
+          "layoutCalls": 7623,
+          "gc": {
+            "gen0": 144,
+            "gen1": 109,
+            "gen2": 9
+          },
+          "allocatedBytes": 1459370952,
+          "managedAfterGcBytes": 140460752,
+          "peakWorkingSetBytes": 406093824,
+          "workingSetBytes": 346927104,
+          "engineLimits": {
+            "memoryBytes": 536870912,
+            "maxStatements": 80000000,
+            "timeoutSeconds": 180
+          }
+        }
+      ]
+    }
+  ]
+}

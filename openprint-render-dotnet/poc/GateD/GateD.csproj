@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>GateD</AssemblyName>
+    <RootNamespace>GateD</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="8.3.1.3" />
+    <PackageReference Include="Jint" Version="4.18.1" />
+    <PackageReference Include="SkiaSharp" Version="3.119.2" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="3.119.2" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.2" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="3.119.2" />
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 断行/度量/脚本分段与 Gate B/C 共用同一份源码，禁止分叉。 -->
+    <Compile Include="../GateB/TextLayout.cs" Link="Shared/TextLayout.cs" />
+    <Compile Include="../GateB/SkiaMeasurer.cs" Link="Shared/SkiaMeasurer.cs" />
+    <Compile Include="../GateB/UnicodeTables.g.cs" Link="Shared/UnicodeTables.g.cs" />
+    <!-- Gate F 的 /preview 管线：与 Gate C 共用 Jint 宿主和度量实现。 -->
+    <Compile Include="../GateC/LayoutEngineHost.cs" Link="Shared/LayoutEngineHost.cs" />
+    <Compile Include="../GateC/LayoutHostMeasure.cs" Link="Shared/LayoutHostMeasure.cs" />
+  </ItemGroup>
+</Project>

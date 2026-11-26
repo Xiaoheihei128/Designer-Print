@@ -1,0 +1,343 @@
+{
+  "generatedAt": "2026-11-26T11:04:59.1445927\u002B00:00",
+  "label": "linux-selfcontained",
+  "platform": "Unix",
+  "os": "Unix 6.18.33.2",
+  "dotnet": "10.0.13",
+  "bundle": {
+    "path": "/home/lenovo/openprint-gate-f/layout.bundle.js",
+    "bytes": 2041871
+  },
+  "prepareScriptMs": 510.401,
+  "startup": {
+    "startupBeforePipelineMs": 199.289,
+    "firstPreviewTotalMs": 1236.407,
+    "note": "firstPreviewTotalMs \u4ECE\u8FDB\u7A0B Main \u5165\u53E3\u8BA1\u65F6\uFF0C\u542B\u5B57\u4F53\u52A0\u8F7D/FontCheck/\u7ED8\u5236\u6808\u6784\u9020\u3001bundle \u8BFB\u53D6\u3001PrepareScript\u3001\u9996\u6B21\u5E03\u5C40\u002B\u7ED8\u5236\u002BPNG\uFF1B\u4E0D\u542B .NET \u5BBF\u4E3B\u542F\u52A8\u4E0E HTTP \u4F20\u8F93\u3002"
+  },
+  "targets": {
+    "previewP95Ms": 3000,
+    "coldStartMs": 5000
+  },
+  "dpi": 192,
+  "pageIndex": 0,
+  "repeat": 20,
+  "concurrency": {
+    "caseName": "bench-rows-120-a4",
+    "workers": 2,
+    "iterationsPerWorker": 20,
+    "completed": 40,
+    "failed": 0,
+    "errors": [],
+    "wallMs": 3751.231,
+    "throughputPagesPerSec": 10.663,
+    "totalMs": {
+      "count": 40,
+      "mean": 186.844,
+      "p50": 182.851,
+      "p95": 218.952,
+      "max": 224.035
+    },
+    "peakWorkingSetBytes": 588374016,
+    "pass": true,
+    "note": "\u5168\u94FE\u8DEF\u5E76\u53D1\uFF08\u6BCF\u4E2A worker \u72EC\u7ACB Jint Engine \u002B \u7ED8\u5236\u6808 \u002B \u5B57\u4F53\u6CE8\u518C\uFF09\uFF1B\u5185\u5B58\u5CF0\u503C\u6BD4\u751F\u4EA7\u5171\u4EAB\u5B57\u4F53\u66F4\u4FDD\u5B88\u3002"
+  },
+  "peakWorkingSetBytes": 588374016,
+  "managedAfterGcBytes": 51863360,
+  "cases": [
+    {
+      "name": "bench-empty-01",
+      "file": "empty",
+      "pages": 1,
+      "pageIndex": 0,
+      "pageNo": 1,
+      "dpi": 192,
+      "targetMs": 3000,
+      "targetP95Ms": 167.075,
+      "targetPass": true,
+      "repeats": 20,
+      "errors": [],
+      "measureCalls": 63,
+      "totalMs": {
+        "count": 20,
+        "mean": 132.746,
+        "p50": 132.47,
+        "p95": 167.075,
+        "max": 176.204
+      },
+      "engineCreateMs": {
+        "count": 20,
+        "mean": 0.087,
+        "p50": 0.079,
+        "p95": 0.144,
+        "max": 0.174
+      },
+      "scriptMs": {
+        "count": 20,
+        "mean": 36.872,
+        "p50": 40.489,
+        "p95": 66.568,
+        "max": 79.84
+      },
+      "layoutMs": {
+        "count": 20,
+        "mean": 8.956,
+        "p50": 7.51,
+        "p95": 13.373,
+        "max": 27.157
+      },
+      "parseMs": {
+        "count": 20,
+        "mean": 0.23,
+        "p50": 0.179,
+        "p95": 0.39,
+        "max": 0.414
+      },
+      "renderMs": {
+        "count": 20,
+        "mean": 4.521,
+        "p50": 3.961,
+        "p95": 7.295,
+        "max": 10.686
+      },
+      "encodeMs": {
+        "count": 20,
+        "mean": 82.04,
+        "p50": 81.764,
+        "p95": 89.507,
+        "max": 98.114
+      },
+      "gc": {
+        "gen0": 10,
+        "gen1": 5,
+        "gen2": 0
+      },
+      "allocatedBytes": 104695688,
+      "rawTotalMs": [
+        167.075,
+        137.445,
+        141.092,
+        132.47,
+        143.548,
+        135.085,
+        131.951,
+        128.598,
+        157.178,
+        176.204,
+        151.687,
+        155.15,
+        151.42,
+        104.727,
+        102.823,
+        128.568,
+        107.307,
+        101.919,
+        97.852,
+        102.813
+      ],
+      "lastSample": {
+        "bytes": 34648,
+        "widthPx": 1587,
+        "heightPx": 2245
+      }
+    },
+    {
+      "name": "bench-rows-120-a4",
+      "file": "rows-120-a4",
+      "pages": 5,
+      "pageIndex": 0,
+      "pageNo": 1,
+      "dpi": 192,
+      "targetMs": 3000,
+      "targetP95Ms": 190.813,
+      "targetPass": true,
+      "repeats": 20,
+      "errors": [],
+      "measureCalls": 7623,
+      "totalMs": {
+        "count": 20,
+        "mean": 174.134,
+        "p50": 173.528,
+        "p95": 190.813,
+        "max": 200.258
+      },
+      "engineCreateMs": {
+        "count": 20,
+        "mean": 0.107,
+        "p50": 0.083,
+        "p95": 0.162,
+        "max": 0.39
+      },
+      "scriptMs": {
+        "count": 20,
+        "mean": 9.052,
+        "p50": 8.489,
+        "p95": 11.625,
+        "max": 11.837
+      },
+      "layoutMs": {
+        "count": 20,
+        "mean": 53.163,
+        "p50": 50.9,
+        "p95": 72.896,
+        "max": 74.191
+      },
+      "parseMs": {
+        "count": 20,
+        "mean": 0.637,
+        "p50": 0.386,
+        "p95": 2.413,
+        "max": 3.232
+      },
+      "renderMs": {
+        "count": 20,
+        "mean": 6.334,
+        "p50": 5.006,
+        "p95": 13.004,
+        "max": 14.282
+      },
+      "encodeMs": {
+        "count": 20,
+        "mean": 104.823,
+        "p50": 104.65,
+        "p95": 109.658,
+        "max": 110.782
+      },
+      "gc": {
+        "gen0": 58,
+        "gen1": 23,
+        "gen2": 2
+      },
+      "allocatedBytes": 609541848,
+      "rawTotalMs": [
+        200.258,
+        190.813,
+        182.083,
+        166.526,
+        173.325,
+        175.405,
+        179.731,
+        169.415,
+        164.518,
+        164.897,
+        161.975,
+        173.528,
+        173.716,
+        159.913,
+        174.295,
+        179.958,
+        177.446,
+        160.609,
+        187.877,
+        166.383
+      ],
+      "lastSample": {
+        "bytes": 626368,
+        "widthPx": 1587,
+        "heightPx": 2245
+      }
+    },
+    {
+      "name": "bench-rows-120-singlepage",
+      "file": "rows-120-singlepage",
+      "pages": 1,
+      "pageIndex": 0,
+      "pageNo": 1,
+      "dpi": 192,
+      "targetMs": 3000,
+      "targetP95Ms": 855.936,
+      "targetPass": true,
+      "repeats": 20,
+      "errors": [],
+      "measureCalls": 7623,
+      "totalMs": {
+        "count": 20,
+        "mean": 839.657,
+        "p50": 835,
+        "p95": 855.936,
+        "max": 881.355
+      },
+      "engineCreateMs": {
+        "count": 20,
+        "mean": 0.088,
+        "p50": 0.073,
+        "p95": 0.117,
+        "max": 0.149
+      },
+      "scriptMs": {
+        "count": 20,
+        "mean": 8.476,
+        "p50": 8.297,
+        "p95": 9.904,
+        "max": 9.941
+      },
+      "layoutMs": {
+        "count": 20,
+        "mean": 46.052,
+        "p50": 44.746,
+        "p95": 61.842,
+        "max": 63.264
+      },
+      "parseMs": {
+        "count": 20,
+        "mean": 0.479,
+        "p50": 0.358,
+        "p95": 0.474,
+        "max": 2.589
+      },
+      "renderMs": {
+        "count": 20,
+        "mean": 52.099,
+        "p50": 50.53,
+        "p95": 58.786,
+        "max": 74.778
+      },
+      "encodeMs": {
+        "count": 20,
+        "mean": 730.327,
+        "p50": 727.536,
+        "p95": 748.598,
+        "max": 750.167
+      },
+      "gc": {
+        "gen0": 91,
+        "gen1": 23,
+        "gen2": 2
+      },
+      "allocatedBytes": 1013860616,
+      "rawTotalMs": [
+        835,
+        853.726,
+        849.674,
+        814.356,
+        832.958,
+        816.534,
+        829.36,
+        848.108,
+        837.17,
+        817.911,
+        817.648,
+        825.616,
+        854.046,
+        845.436,
+        855.12,
+        834.709,
+        855.936,
+        832.696,
+        881.355,
+        855.78
+      ],
+      "lastSample": {
+        "bytes": 3966285,
+        "widthPx": 1587,
+        "heightPx": 15118
+      }
+    }
+  ],
+  "pass": true,
+  "checks": {
+    "previewP95": true,
+    "noErrors": true,
+    "coldStart": true,
+    "concurrencyNoOom": true
+  }
+}
