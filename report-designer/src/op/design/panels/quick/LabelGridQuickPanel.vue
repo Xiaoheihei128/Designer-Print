@@ -245,7 +245,7 @@ defineExpose({ close })
           <span class="i-carbon-grid text-14px text-brand-primary" />
           <span class="text-13px font-medium">标签网格属性</span>
           <NTag size="tiny" :type="currentMode === 'appendix' ? 'primary' : 'default'" style="margin-left: 8px">
-            {{ currentMode === 'appendix' ? '附录图片墙' : '标准标签网格' }}
+            {{ currentMode === 'appendix' ? '附录图片' : '标准标签网格' }}
           </NTag>
         </div>
         <div class="lgq-actions">
@@ -621,7 +621,7 @@ defineExpose({ close })
                 @update:value="(v: 'standard' | 'appendix') => setMode(v)"
               >
                 <NRadioButton value="standard">标准</NRadioButton>
-                <NRadioButton value="appendix">附录图片墙</NRadioButton>
+                <NRadioButton value="appendix">附录图片</NRadioButton>
               </NRadioGroup>
               <NText depth="3" style="font-size: 12px; margin-left: 6px">
                 切换模式不替换 children

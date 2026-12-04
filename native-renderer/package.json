@@ -1,0 +1,40 @@
+{
+  "name": "openprint-native-renderer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenPrint 无浏览器原生渲染后端：模板 + 数据 → LayoutResult → node-canvas → PNG/JPEG",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./server": "./dist/server-api.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "node scripts/typecheck.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "fonts": "node dist/cli.js fonts",
+    "validate": "node dist/cli.js validate",
+    "render": "node dist/cli.js render",
+    "smoke": "node dist/cli.js smoke",
+    "sign": "node dist/cli.js sign",
+    "preview": "node dist/server.js"
+  },
+  "dependencies": {
+    "canvas": "^3.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "typescript": "~6.0.2",
+    "vite": "^8.2.0",
+    "vitest": "^4.1.11"
+  }
+}

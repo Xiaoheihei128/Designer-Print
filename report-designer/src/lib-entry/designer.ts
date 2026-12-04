@@ -11,7 +11,10 @@
  * 宿主如果已经用了 naive-ui,确保 App.vue 已经包裹 NConfigProvider
  */
 import 'virtual:uno.css'
-import '../style.css'
+// ★ 2026-11-27 禁止在此 import '../style.css'：
+//   那是独立 demo 应用的样式（#app{text-align:center;display:flex;...}、h1/h2、#center 等），
+//   会被打进库 CSS，宿主加载后全局生效 —— front-main 所有页面被「顶格变居中」就是它造成的。
+//   独立运行需要时由 src/main.ts 自己引入。
 
 export { default } from '../views/openprint-designer/index.vue'
 export { default as OpenPrintDesigner } from '../views/openprint-designer/index.vue'
@@ -38,3 +41,13 @@ export type {
   UMCRepositoryOptions,
   UMCDataSourceOptions,
 } from './repository'
+
+// 未完善功能的 UI 可见性开关（宿主可按需 showFeature / setHiddenFeatures 覆盖默认值）
+export {
+  DEFAULT_HIDDEN_FEATURES,
+  hideFeature,
+  isFeatureVisible,
+  setHiddenFeatures,
+  showFeature,
+  type UiFeatureKey,
+} from '../op/config/ui-features'

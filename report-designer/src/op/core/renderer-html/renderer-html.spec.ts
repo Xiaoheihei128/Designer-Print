@@ -192,7 +192,7 @@ describe('renderer-html —— HTML 输出', () => {
     it('blank 行最右一格：CSS 必须输出 border-right 兜底（5 列表格补空行最右侧边线缺失回归）', () => {
       // 复现：5 列表格 fill 模式补空 → 末页 blank 行的第 5 列右侧边线在某些浏览器里不渲染。
       // 修复：不再把 padding:0 写进 tr.is-blank td（避免 padding:0 + overflow:hidden + 空内容塌陷），
-      // 同时加一条高优先级 .b-all tr.is-blank td:last-child { border-right } 兜底。
+      // 同时加一条高优先级 .b-all tr.is-blank td.is-edge-right { border-right } 兜底。
       const html = blankTableHtml([
         { kind: 'blank', height: 8, cells: [
           { text: '', align: 'left' },
@@ -210,16 +210,18 @@ describe('renderer-html —— HTML 输出', () => {
       } as any
       const css = renderStyle(layoutResult, { screen: false })
 
-      // 关键：CSS 里必须出现"blank 行最后 td 的 border-right 兜底规则"
-      expect(css).toMatch(/\.op-table\.b-all\s+tr\.is-blank\s+td:last-child[^}]*border-right/)
-      // 兜底：即使其他规则被清掉,base 的 :last-child 规则也得在
-      expect(css).toMatch(/\.op-table\.b-all\s+td:last-child[^}]*border-right/)
+      // 关键：CSS 里必须出现"blank 行边缘格 border-right"兜底规则
+      expect(css).toMatch(/\.op-table\.b-all\s+tr\.is-blank\s+td\.is-edge-right[^}]*border-right/)
+      // 兜底：base 的 is-edge-right 规则也得在（替代旧的 td:last-child —— 合并覆盖行会误命中内部末格）
+      expect(css).toMatch(/\.op-table\.b-all\s+td\.is-edge-right[^}]*border-right/)
+      expect(css).not.toContain('td:last-child')
       // 不应再把 padding:0 写进 blank td（避免塌陷）
       expect(css).not.toMatch(/tr\.is-blank\s+td\s*\{[^}]*padding:\s*0/)
-      // HTML 部分: 5 个 td 都有 br（确保行高）
+      // HTML 部分: 5 个 td 都有 br（确保行高），且末格标记 is-edge-right
       const blankTr = html.match(/<tr class="is-blank"[\s\S]*?<\/tr>/)![0]!
       const blankTdMatches = blankTr.match(/<td[^>]*>/g)
       expect(blankTdMatches).toHaveLength(5)
+      expect(blankTdMatches![4]).toContain('is-edge-right')
       expect(blankTr.match(/<br>/g)).toHaveLength(5)
     })
   })
@@ -368,6 +370,96 @@ describe('renderer-html —— HTML 输出', () => {
       // 锚点行：rowspan=3 写在 col 0
       expect(allRows[0]).toContain('rowspan="3"')
     })
+
+    it('合并组触底：rowspan 锚点输出 is-rowspan-end（末行下边框由 class 规则补）', () => {
+      // 表头 1 行 + 数据 2 行，锚点在第 1 行（0-based）rowSpan=2 → 触达末行
+      const html = vMergeTableHtml([
+        {
+          kind: 'data',
+          height: 8,
+          dataIndex: 0,
+          cells: [
+            { text: '阿里', align: 'left', rowSpan: 2 },
+            { text: '100', align: 'right' },
+          ],
+        },
+        {
+          kind: 'data',
+          height: 8,
+          dataIndex: 1,
+          cells: [
+            { text: '阿里', align: 'left', consumed: true },
+            { text: '200', align: 'right' },
+          ],
+        },
+      ])
+      expect(html).toMatch(/<td[^>]*rowspan="2"[^>]*class="is-rowspan-end"[^>]*>阿里<\/td>/)
+    })
+
+    it('★ 双线修复：合并组在表中间结束时不输出 is-rowspan-end（下一行 td 的 border-top 已是唯一横线）', () => {
+      // 表头 1 行 + 数据 3 行，锚点在第 1 行（0-based）rowSpan=2 → 只覆盖第 1/2 行，未触底
+      const html = vMergeTableHtml([
+        {
+          kind: 'data',
+          height: 8,
+          dataIndex: 0,
+          cells: [
+            { text: '阿里', align: 'left', rowSpan: 2 },
+            { text: '100', align: 'right' },
+          ],
+        },
+        {
+          kind: 'data',
+          height: 8,
+          dataIndex: 1,
+          cells: [
+            { text: '阿里', align: 'left', consumed: true },
+            { text: '200', align: 'right' },
+          ],
+        },
+        {
+          kind: 'data',
+          height: 8,
+          dataIndex: 2,
+          cells: [
+            { text: '腾讯', align: 'left' },
+            { text: '300', align: 'right' },
+          ],
+        },
+      ])
+      expect(html).toContain('rowspan="2"')
+      expect(html).not.toContain('is-rowspan-end')
+    })
+
+    it('★ 粗黑边修复：末列 rowspan 覆盖行的内部末格不输出 is-edge-right（否则与锚点左边框叠成 0.4mm）', () => {
+      // 两列：col 1（末列）在第 1 个数据行 rowSpan=2 → 第 2 个数据行只渲染 col 0
+      const html = vMergeTableHtml([
+        {
+          kind: 'data',
+          height: 8,
+          dataIndex: 0,
+          cells: [
+            { text: '阿里', align: 'left' },
+            { text: 'A', align: 'left', rowSpan: 2 },
+          ],
+        },
+        {
+          kind: 'data',
+          height: 8,
+          dataIndex: 1,
+          cells: [
+            { text: '腾讯', align: 'left' },
+            { text: 'A', align: 'left', consumed: true },
+          ],
+        },
+      ])
+      const dataRows = html.match(/<tr class="is-data"[\s\S]*?<\/tr>/g) ?? []
+      expect(dataRows).toHaveLength(2)
+      // 锚点 td 压到表格右边缘 → is-edge-right（右边框只由它画一条）
+      expect(dataRows[0]).toMatch(/<td[^>]*rowspan="2"[^>]*class="[^"]*is-edge-right/)
+      // 被覆盖行：末格是 col 0（表格内部），不能再补右边框
+      expect(dataRows[1]).not.toContain('is-edge-right')
+    })
   })
 
   // ★ 2026-10-28 行高压缩：tr height < NATURAL_H 时输出 compact CSS 变量
@@ -417,6 +509,53 @@ describe('renderer-html —— HTML 输出', () => {
       expect(tr).toContain('height:8mm')
       expect(tr).not.toContain('--op-cell-font')
       expect(tr).not.toContain('--op-cell-pad-y')
+    })
+  })
+
+  // ★ textOverflow='shrink'（固定行高）：td 强制 white-space:pre —— 引擎已按
+  //   「单行放下」缩小字号，渲染端不能再自动折行把行撑高
+  describe('textOverflow=shrink —— 固定行高单元格不折行', () => {
+    function shrinkTableHtml(mode: 'fixed' | 'auto'): string {
+      const table: PlacedTable = {
+        kind: 'table',
+        id: 't',
+        left: 0,
+        top: 0,
+        width: 40,
+        height: 8,
+        control: {
+          id: 't',
+          type: 'table',
+          options: { rowHeightMode: mode, rowHeight: 7 },
+        } as TableControl,
+        columns: [{ title: 'X', width: 40 }],
+        columnWidths: [40],
+        headerRows: [],
+        rows: [
+          {
+            kind: 'static',
+            height: 7,
+            cells: [{ text: '很长的字段值', align: 'left', fontSize: 5, textOverflow: 'shrink' }],
+          },
+        ],
+        footerRows: [],
+        isLastSlice: false,
+      }
+      const page: LayoutPage = { index: 0, pageNo: 1, header: [], body: [table], footer: [] }
+      return renderPage(page)
+    }
+
+    it('固定行高：td 输出 white-space:pre（不自动折行）+ 引擎缩小的字号', () => {
+      const html = shrinkTableHtml('fixed')
+      const td = html.match(/<td[^>]*>/)![0]!
+      expect(td).toContain('white-space:pre')
+      expect(td).toContain('font-size:5pt')
+    })
+
+    it('auto 行高：保持折行（不输出 white-space:pre）', () => {
+      const html = shrinkTableHtml('auto')
+      const td = html.match(/<td[^>]*>/)![0]!
+      expect(td).not.toContain('white-space:pre')
     })
   })
 
@@ -525,7 +664,8 @@ describe('renderer-html —— HTML 输出', () => {
 
     it('无 parts → 走老路径 escapeHtml(cell.text)', () => {
       const html = segTableHtml([{ text: 'hello', align: 'left' }])
-      expect(html).toContain('<td style="text-align:left">hello</td>')
+      // 单列表格：td 带 is-edge-right 类，断言只关心文本渲染路径
+      expect(html).toMatch(/<td[^>]*style="text-align:left"[^>]*>hello<\/td>/)
     })
 
     // ★ PR-C:lockRatio=true + 仅设 widthMm → 用 computedW/computedH 输出 width + height

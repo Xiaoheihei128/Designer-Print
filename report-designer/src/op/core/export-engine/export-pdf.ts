@@ -30,10 +30,11 @@ import { blobToDataURL } from './util'
 import { mmv } from '@op/core/renderer-html/css-generator'
 import { dpiToScale } from '@op/core/units'
 import { outlineChartSvgText } from './chart-svg-to-path'
+import { FONT_ASSETS } from '@op/core/fonts/assets'
 
-/** 思源宋体 —— 位图底图（含非图表文本）内联字体，保证中文衬线效果 */
+/** 思源宋体 —— 位图底图（含非图表文本）内联字体，保证中文衬线效果（bundle 内 data URI） */
 const PDF_FONTS: FontFaceDef[] = [
-  { family: '思源宋体', src: '/fonts/SourceHanSerifCN-Regular.ttf', weight: 400 },
+  { family: '思源宋体', src: FONT_ASSETS.sourceHanSerif, weight: 400 },
 ]
 
 export interface PdfOptions {

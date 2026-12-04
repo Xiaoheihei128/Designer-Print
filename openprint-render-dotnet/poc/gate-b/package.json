@@ -1,0 +1,16 @@
+{
+  "name": "openprint-gate-b",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gate B PoC: open-source font metrics parity (node-canvas vs SkiaSharp)",
+  "scripts": {
+    "build": "node build.mjs",
+    "corpus": "node make-corpus.mjs",
+    "measure": "node node-measure.mjs",
+    "compare": "node compare.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

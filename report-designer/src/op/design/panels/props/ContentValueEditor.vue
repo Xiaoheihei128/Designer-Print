@@ -47,6 +47,7 @@ import {
   needsBcid,
   needsBarcodeShowText,
   needsFit,
+  defaultShowText,
   barcodeBcidOptions,
   qrErrorLevelOptions,
   imageFitOptions,
@@ -58,6 +59,17 @@ export type ContentMode = 'fixed' | 'variable' | 'expression'
 /** 表达式输入框占位（避免模板里出现字面 {{ 干扰 Vue 编译器，故用脚本常量） */
 const exprPlaceholder = "{{order.total | currency:'CNY'}}"
 const segmentsPlaceholder = '例如：外观：{{ReportItems[].AnalysisItem}} kg'
+
+/** 段级"显示数字/文字"开关当前值（qrcode 默认关 / barcode 默认开） */
+function segShowTextOn(format: CellFormat | undefined): boolean {
+  return format?.showText ?? defaultShowText(format?.kind)
+}
+
+/** 开关文案：二维码叫"文字"，条形码叫"数字" */
+function segShowTextLabel(format: CellFormat | undefined): string {
+  const noun = format?.kind === 'qrcode' ? '文字' : '数字'
+  return `${segShowTextOn(format) ? '显示' : '隐藏'}${noun}`
+}
 
 const props = withDefaults(
   defineProps<{
@@ -632,16 +644,16 @@ function onExprConfirm(snippet: string): void {
               :options="barcodeBcidOptions"
               @update:value="(v: string) => onSegFormatSubChange(i, { bcid: v })"
             />
-            <!-- barcode showText 开关(简化为占位) -->
+            <!-- qrcode/barcode "显示数字/文字"开关 -->
             <NTag
               v-if="needsBarcodeShowText(seg.format?.kind)"
               size="tiny"
               :bordered="false"
-              :type="seg.format?.showText === false ? 'default' : 'success'"
-              @click="onSegFormatSubChange(i, { showText: !(seg.format?.showText ?? true) })"
+              :type="segShowTextOn(seg.format) ? 'success' : 'default'"
+              @click="onSegFormatSubChange(i, { showText: !segShowTextOn(seg.format) })"
               style="cursor: pointer"
             >
-              {{ (seg.format?.showText ?? true) ? '显示数字' : '隐藏数字' }}
+              {{ segShowTextLabel(seg.format) }}
             </NTag>
             <!-- image fit -->
             <NSelect

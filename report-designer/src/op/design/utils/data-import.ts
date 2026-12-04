@@ -9,6 +9,8 @@
  *   designer.importAsFieldSource 注册为字段目录,用户从字段树拖到控件上。
  *
  * 【2026-10-21】rows 不再是唯一成功判据 —— 见 ParsedData.detailKey / columnBinding。
+ * 【2026-11-16】纯标量根对象 `{a:1,b:'x'}` 也合法:没有表头对象时整封对象就是根记录,
+ *   字段路径是裸键名(与 introspect-json 的 __root__ 表对齐),可直接绑定 a / b。
  */
 import { csvToRecords } from './csv'
 
@@ -23,7 +25,7 @@ export interface ImportColumn {
 export interface ColumnBinding {
   /** 字段目录里的表 ID */
   tableId: string
-  /** 字段路径前缀,末尾自带 '.' 或 '[].' */
+  /** 字段路径前缀,末尾自带 '.' 或 '[].';纯标量根对象为空字符串(列 key 即完整路径) */
   pathPrefix: string
 }
 
@@ -33,6 +35,7 @@ export interface ParsedData {
   /**
    * 明细行。**合法地可能为空数组** —— 文件只有 {Header:{...}} 这种「单实体单据」
    * （秤具标识卡）时就是这种形态:没有明细行,但表头字段一个不少。
+   * 纯标量根对象 `{a:1,b:'x'}` 同理:rows 为空,字段挂在根对象上。
    * 判断「这个文件有没有东西」要看 hasEnvelopeContent(envelope),不要看 rows.length。
    */
   rows: Array<Record<string, unknown>>
@@ -45,6 +48,7 @@ export interface ParsedData {
    * 字段路径约定(与 clientDb / 后端 catalog 一致):
    * - 明细数组字段: <detailKey>[].<key>（detailKey 多数情况是 ReportItems）
    * - 主表标量字段: Header.<key>(仅业务信封场景)
+   * - 纯标量根对象: <key>(无前缀,tableId='__root__';与 introspect-json 的根表一致)
    */
   envelope: Record<string, unknown>
   /**
@@ -59,6 +63,7 @@ export interface ParsedData {
    * 2026-10-21 起由本字段驱动,不再在 designer.ts 里写死 'ReportItems[].' ——
    * 写死会让明细数组叫 dataSource / listData 的文件(实测命中 0/29、0/54)
    * 列改名全部静默失效,因为 introspect-json 用的是真实 topKey。
+   * 2026-11-16 起 pathPrefix 允许为空字符串(= 纯标量根对象,列 key 就是字段路径)。
    */
   columnBinding: ColumnBinding
 }
@@ -132,17 +137,29 @@ function isPlainObj(v: unknown): v is Record<string, unknown> {
 }
 
 /**
- * envelope 里有没有任何可内省的内容。
+ * envelope 里有没有任何可绑定的内容。
  * 用于替代「rows.length === 0 就抛错」这个过严的判据 ——
  * {Header:{...}} 有 29 个字段,凭什么算「没有可解析的数据」。
+ *
+ * 认可的内容(2026-11-16 放宽):
+ * - plain object(Header/Footer 这类表头对象)
+ * - 非空数组(对象数组 / 标量数组)
+ * - 标量(字符串/数字/布尔/null)
+ * **空数组故意不算** —— {ReportItems:[]} / {a:[]} 要按「用户把明细行删光了」继续报错,
+ * 不能因为键存在就放行(否则弹窗能确认,store 里却建不出字段)。
  */
 export function hasEnvelopeContent(env: Record<string, unknown> | null | undefined): boolean {
-  if (!env || typeof env !== 'object') return false
-  return Object.values(env).some((v) => (Array.isArray(v) ? v.some(isPlainObj) : isPlainObj(v)))
+  if (!env || typeof env !== 'object' || Array.isArray(env)) return false
+  return Object.values(env).some((v) => {
+    if (isPlainObj(v)) return true
+    if (Array.isArray(v)) return v.length > 0
+    return v !== undefined
+  })
 }
 
 /**
  * 无明细行时,表头字段挂在哪个顶层键下。优先叫 Header 的,否则第一个 plain object。
+ * 返回 null = 没有任何对象型顶层键(纯标量根对象),调用方应把整封对象当根记录。
  */
 function pickHeaderKey(env: Record<string, unknown>): string | null {
   if (isPlainObj(env.Header)) return 'Header'
@@ -250,7 +267,7 @@ export async function parseDataFile(file: File): Promise<ParsedData> {
     throw new Error(
       Object.keys(finalEnvelope).length === 0
         ? '文件内容为空'
-        : '文件中没有任何对象型字段（只有标量或空数组），无法推导字段目录',
+        : '文件中没有任何可绑定的字段（只含空数组），无法推导字段目录',
     )
   }
 
@@ -262,15 +279,18 @@ export async function parseDataFile(file: File): Promise<ParsedData> {
       ? { tableId: detailKey, pathPrefix: `${detailKey}[].` }
       : { tableId: headerKey ?? '__root__', pathPrefix: headerKey ? `${headerKey}.` : '' }
 
-  const columns =
-    detailKey === null && headerKey !== null
-      ? deriveHeaderColumns(
-          finalEnvelope[headerKey] as Record<string, unknown>,
-          '',
-          1,
-          HEADER_MAX_DEPTH,
-        )
-      : deriveColumns(rows)
+  // ★ 2026-11-16:没有表头对象(纯标量根对象,如秤具标识卡 {code,name,...})时,
+  //   把整封对象当根记录 —— 列 key 就是顶层字段名,columnBinding 前缀为空,
+  //   与 introspect-json 的 __root__ 表(path 也是裸键名)逐字对齐,改名才不会失效。
+  const columnSource: Record<string, unknown> | null =
+    detailKey !== null
+      ? null
+      : headerKey !== null
+        ? (finalEnvelope[headerKey] as Record<string, unknown>)
+        : finalEnvelope
+  const columns = columnSource
+    ? deriveHeaderColumns(columnSource, '', 1, HEADER_MAX_DEPTH)
+    : deriveColumns(rows)
 
   return {
     sourceName: name,

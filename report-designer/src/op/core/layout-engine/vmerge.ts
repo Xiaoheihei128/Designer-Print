@@ -20,9 +20,27 @@
  * 由 sliceTable 在切片时按页预算判定：若合并组末页剩余空间不够装整组，
  * 则把整个组推到下一页（不拆开）。
  */
-import type { RenderRow } from './types'
+import type { RenderCell, RenderRow } from './types'
 import type { TableColumn } from '@op/types/control'
 import type { RowPlan } from './group-engine'
+
+/**
+ * 列下标 → row.cells 下标。
+ *
+ * RenderRow.cells 已按 colSpan / 设计期 skip 压缩，cells[i] 与列下标不再一一对应。
+ * vMerge 的 spans/consumed 都以**列下标**为键，必须经本映射才能安全读写 cell。
+ * 返回数组长度覆盖所有被 cells 占用的列；未覆盖的列下标为 -1。
+ */
+export function cellIndexByColumn(cells: RenderCell[]): number[] {
+  const out: number[] = []
+  let col = 0
+  for (let i = 0; i < cells.length; i++) {
+    const span = Math.max(1, Math.floor(cells[i]!.colSpan ?? 1))
+    for (let k = 0; k < span; k++) out[col + k] = i
+    col += span
+  }
+  return out
+}
 
 export interface VMergeOptions {
   /** 启用的列 id 集合（不是下标） */
@@ -141,7 +159,11 @@ export function computeVMergeSpans(input: VMergeInput): VMergeOutput {
     }
 
     // data 行：按 (colIndexes × cellText) 元组与上一行比较
-    const currentValues = colIndexes.map((ci) => row.cells[ci]?.text ?? '')
+    const colToCell = cellIndexByColumn(row.cells)
+    const currentValues = colIndexes.map((ci) => {
+      const idx = colToCell[ci]
+      return idx === undefined || idx < 0 ? '' : (row.cells[idx]?.text ?? '')
+    })
 
     if (prevValues !== null && tupleEquals(prevValues, currentValues)) {
       // 整组延续 → 每列 run.count++

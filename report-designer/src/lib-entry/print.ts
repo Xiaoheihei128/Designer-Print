@@ -11,7 +11,7 @@
  * 详见 src/views/print/types.ts
  */
 import 'virtual:uno.css'
-import '../style.css'
+// ★ 不要 import '../style.css'（独立 demo 样式：#app 居中/flex 等），会全局污染宿主。
 import 'element-plus/dist/index.css'
 
 export { default } from '../views/print/index.vue'

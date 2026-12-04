@@ -239,20 +239,30 @@ function resetQrDisplay(): void {
       </div>
     </template>
 
-    <div v-else class="props-row">
-      <span class="props-label">纠错级</span>
-      <NSelect
-        size="small"
-        :value="(control as QrcodeControl).errorLevel ?? 'M'"
-        :options="[
-          { label: 'L（7%）', value: 'L' },
-          { label: 'M（15%）', value: 'M' },
-          { label: 'Q（25%）', value: 'Q' },
-          { label: 'H（30%）', value: 'H' },
-        ]"
-        @update:value="patch({ errorLevel: $event })"
-      />
-    </div>
+    <template v-else>
+      <div class="props-row">
+        <span class="props-label">纠错级</span>
+        <NSelect
+          size="small"
+          :value="(control as QrcodeControl).errorLevel ?? 'M'"
+          :options="[
+            { label: 'L（7%）', value: 'L' },
+            { label: 'M（15%）', value: 'M' },
+            { label: 'Q（25%）', value: 'Q' },
+            { label: 'H（30%）', value: 'H' },
+          ]"
+          @update:value="patch({ errorLevel: $event })"
+        />
+      </div>
+      <div class="props-row">
+        <span class="props-label">显示文字</span>
+        <NSwitch
+          size="small"
+          :value="(control as QrcodeControl).showText === true"
+          @update:value="patch({ showText: $event })"
+        />
+      </div>
+    </template>
 
     <!-- ★ PR-A/D:尺寸可调 —— 在 cell 约束内调整条码/二维码渲染尺寸 -->
     <!-- PR-D:QR 改用「倍率」(scaleFactor),barcode 维持 widthMm/heightMm/lockRatio -->

@@ -33,14 +33,15 @@ export interface ResolveSegmentsOptions {
   fallbackFormat?: CellFormat
   /**
    * 段级 SVG 缓存查找函数 —— 由 pagination-engine 在 buildTableModel 之前预生成。
-   * 接受 (segIdx, path, value) → svg 字符串|undefined。
+   * 接受 (segIdx, path, value, format) → svg 字符串|undefined。
+   * format 参与 key：同一 path/value 可同时被 qrcode 和 barcode 引用，缓存必须分开。
    * 命中后,占位 text:'' 被替换成 {kind:'svg'}。
    * 未传或未命中 → 保留 {kind:'text', text:''} 占位,运行期仍可渲染（只是没有 svg 形态）。
    *
    * 用 lookup 函数而非 Map:让 caller 自定 key 策略(同 cell 内 resolveSegments 的
    * segIdx 是 cell-local;caller 负责把它转成全局 key,例如 `${cellIdx}:${segIdx}:...`)。
    */
-  svgLookup?: (segIdx: number, path: string, value: string) => string | undefined
+  svgLookup?: (segIdx: number, path: string, value: string, format?: CellFormat) => string | undefined
 }
 
 export interface ResolveSegmentsResult {
@@ -188,7 +189,7 @@ function resolveOne(
       }
       // qrcode/barcode:占位 {kind:'text', text:''},svg 由 svgLookup 命中则替换
       if (opts.svgLookup) {
-        const svg = opts.svgLookup(segIdx, seg.path, value)
+        const svg = opts.svgLookup(segIdx, seg.path, value, fmt)
         if (svg) {
           return {
             text: '',
@@ -205,6 +206,8 @@ function resolveOne(
                   formatKind: fkind === 'barcode' ? 'barcode' : 'qrcode',
                   bcid: fmt?.bcid,
                   errorLevel: fmt?.errorLevel,
+                  // ★ 二维码/条码"显示数字"开关：影响 svg 内容与自然高度（QR 1 → 1.2）
+                  showText: fmt?.showText,
                 },
               },
             ],

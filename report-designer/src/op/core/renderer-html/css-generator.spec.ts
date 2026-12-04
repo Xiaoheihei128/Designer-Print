@@ -59,13 +59,23 @@ describe('generateCss —— 动态样式生成', () => {
     expect(out).toContain('.op-code > svg { display: block; width: 100%; height: 100%; }')
   })
 
-  it('Bug11 修复：vMerge 锚点（rowspan）有下边框 —— b-all + b-horizontal 各有专属规则', () => {
+  it('Bug11 修复：合并锚点触底（is-rowspan-end）才有下边框 —— b-all + b-horizontal 各有专属规则', () => {
     const out = tableCss()
     // 锚点视觉下沿落在末行底边；tr:last-child td 不会命中锚点（锚点不在末行），
-    // 必须有 td[rowspan] 专属规则补上下边框
-    expect(out).toMatch(/\.op-table\.b-all\s+td\[rowspan\]\s*\{\s*border-bottom:[\s\S]*?;?\s*\}/)
-    expect(out).toMatch(/\.op-table\.b-horizontal\s+td\[rowspan\]\s*\{\s*border-bottom:[\s\S]*?;?\s*\}/)
+    // 必须有 is-rowspan-end 专属规则补上下边框
+    expect(out).toMatch(/\.op-table\.b-all\s+td\.is-rowspan-end\s*\{\s*border-bottom:[\s\S]*?;?\s*\}/)
+    expect(out).toMatch(/\.op-table\.b-horizontal\s+td\.is-rowspan-end\s*\{\s*border-bottom:[\s\S]*?;?\s*\}/)
+    // ★ 双线修复：不能再对任意 td[rowspan] 无条件补下边框 ——
+    //   合并组在表中间结束时，锚点下边框会与下一行同列 td 的 border-top 贴成 0.4mm 粗黑边
+    expect(out).not.toMatch(/td\[rowspan\][^}]*border-bottom/)
     // 回归保护：b-none 不能被新规则覆盖（仍是 border:0）
     expect(out).toContain('.op-table.b-none td { border: 0')
+  })
+
+  it('右边框只给 is-edge-right（合并覆盖行的内部末格不能误画右边框，否则叠成 0.4mm）', () => {
+    const out = tableCss()
+    expect(out).toMatch(/\.op-table\.b-all\s+td\.is-edge-right\s*\{\s*border-right/)
+    // 不再用 DOM 末格选择器（被 rowspan 覆盖的行末格在表格内部）
+    expect(out).not.toContain('td:last-child')
   })
 })

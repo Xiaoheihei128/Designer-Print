@@ -77,6 +77,7 @@ const WARNING_LABEL: Record<RenderWarning['code'], string> = {
   SIGNATURE_EMPTY: '签名为空',
   PAGE_LIMIT_REACHED: '触达页数上限',
   ROW_TOO_TALL: '行高超页',
+  ROWSPAN_TRUNCATED: '合并行跨行区已收敛',
   PAGE_ROWS_CONFLICT: '按纸张补空与固定行数冲突',
   LABEL_GRID_DATA_MISSING: '标签数据源缺失',
   LABEL_GRID_DATA_EMPTY: '标签数据为空',
@@ -226,7 +227,7 @@ function onIframeLoad(): void {
   win?.addEventListener('scroll', syncCurrentPage, { passive: true })
 }
 
-/** 向 iframe head 注入内置字体 @font-face（绝对 URL，srcdoc 内可加载同源 /fonts/）
+/** 向 iframe head 注入内置字体 @font-face（构建期内联，data URI 转 blob: 避免 srcdoc 撑爆）
  *  以及连接到打印客户端时的电脑系统字体 @font-face（src 指向客户端 /api/fonts/data） */
 function injectFonts(): void {
   const doc = iframeRef.value?.contentDocument

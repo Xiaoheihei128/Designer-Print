@@ -21,6 +21,12 @@ const store = useDesignerStore()
 const uiStore = useUiStore()
 const route = useRoute()
 
+/**
+ * skipBlankInit: 宿主已按 templateId 指定要加载的模板(路由 ?id / 弹窗查看),
+ * 跳过默认「空白 3×4 表格」初始化, 避免与壳组件的 loadTemplate 竞赛覆盖。
+ */
+const props = withDefaults(defineProps<{ skipBlankInit?: boolean }>(), { skipBlankInit: false })
+
 const stageRef = ref<HTMLElement | null>(null)
 const canvasHostRef = ref<HTMLElement | null>(null)
 const canvasElRef = ref<HTMLCanvasElement | null>(null)
@@ -103,9 +109,9 @@ onMounted(() => {
   })
   // 启动初始化：每次进入设计器都从一张「空白 3×4 表格」开始，
   // 不再自动恢复上次保存的模板（避免误打开历史模板）。
-  // 路由带 ?id= 时由壳组件(OpenPrint shell)负责加载指定模板, 这里跳过避免覆盖。
-  if (route.query.id) return
-  store.newBlankWith3x4Table()
+  // 路由带 ?id= 或嵌入模式指定 templateId 时由壳组件(OpenPrint shell)负责加载指定模板,
+  // 这里跳过空白初始化, 避免覆盖。
+  if (!route.query.id && !props.skipBlankInit) store.newBlankWith3x4Table()
   // dev 调试句柄
   if (import.meta.env.DEV) {
     ;(window as unknown as { __op: unknown }).__op = store

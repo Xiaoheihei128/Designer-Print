@@ -26,6 +26,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useDesignerStore } from './designer'
 import { useFieldCatalogStore } from './fieldCatalog'
 import { useBusinessDataStore } from './businessData'
+import { parseDataFile } from '@op/design/utils/data-import'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -249,6 +250,82 @@ describe('importAsFieldSource —— clientDb 模式', () => {
     expect(code.label).toBe('称量设备标识')
     const err = catalog.activeFields.find((f) => f.path === 'Header.precisionError')!
     expect(err.label).toBe('称量误差')
+  })
+
+  // ── 2026-11-16:纯标量根对象 {a:1,b:'x'} 直接按根记录导入 ──────────────────
+
+  it('纯标量根对象:records=[] + 无表头对象 → 字段 path 是裸键名,改名生效', () => {
+    const store = useDesignerStore()
+    const catalog = useFieldCatalogStore()
+    const biz = useBusinessDataStore()
+    const envelope = { a: 1, b: 'x' }
+    const beforeControlCount = store.controls.length
+
+    const ret = store.importAsFieldSource({
+      columns: [
+        { key: 'a', title: '编号' },
+        { key: 'b', title: '名称' },
+      ],
+      records: [],
+      envelope,
+      sourceName: 'root.json',
+      columnBinding: { tableId: '__root__', pathPrefix: '' },
+    })
+
+    expect(ret.recordCount).toBe(0)
+    expect(ret.fieldCount).toBe(2)
+
+    // 路径是裸键名 —— 前缀空串拼 key 后与 introspectJson 的 __root__ 表逐字对齐
+    const fields = catalog.activeFields
+    expect(fields.map((f) => f.path).sort()).toEqual(['a', 'b'])
+    expect(fields.every((f) => f.tableId === '__root__')).toBe(true)
+    expect(fields.find((f) => f.path === 'a')!.label).toBe('编号')
+    expect(fields.find((f) => f.path === 'b')!.label).toBe('名称')
+
+    // 表分组:根对象
+    const tables = catalog.activeSource?.tables ?? []
+    expect(tables.map((t) => t.id)).toEqual(['__root__'])
+    expect(tables[0].name).toBe('根对象')
+
+    // businessData 持有根对象本身,渲染时 {{a}} / {{b}} 直接取 data.a / data.b
+    expect(biz.data).toStrictEqual(envelope)
+    expect(store.controls.length).toBe(beforeControlCount)
+  })
+
+  it('纯标量根对象:空数组信封仍按「删光了」报错', () => {
+    const store = useDesignerStore()
+    expect(() =>
+      store.importAsFieldSource({
+        columns: [{ key: 'a', title: 'a' }],
+        records: [],
+        envelope: { a: [] },
+        sourceName: 'empty-root.json',
+        columnBinding: { tableId: '__root__', pathPrefix: '' },
+      }),
+    ).toThrow(/没有可导入的数据行/)
+  })
+
+  it('端到端:parseDataFile({a,b}) → importAsFieldSource → 裸键名字段可直接绑定', async () => {
+    const store = useDesignerStore()
+    const catalog = useFieldCatalogStore()
+    const content = JSON.stringify({ a: 1, b: 'x' })
+    const file = new File([new Blob([content], { type: 'application/json' })], 'root.json', {
+      type: 'application/json',
+    })
+
+    const parsed = await parseDataFile(file)
+    const ret = store.importAsFieldSource({
+      columns: parsed.columns,
+      records: parsed.rows,
+      envelope: parsed.envelope,
+      sourceName: parsed.sourceName,
+      // ★ 必须透传 —— 省略会退回 'ReportItems[].' ,改名静默失效
+      columnBinding: parsed.columnBinding,
+    })
+
+    expect(ret.fieldCount).toBe(2)
+    expect(ret.recordCount).toBe(0)
+    expect(catalog.activeFields.map((f) => f.path).sort()).toEqual(['a', 'b'])
   })
 
   it('columnBinding 前缀跟着明细数组的真实键名走(Details → Details[].a)', () => {

@@ -77,6 +77,7 @@ export function createLocalRepository(): TemplateRepository {
       index.push({
         id: full.id,
         name: full.name,
+        category: full.category,
         editable: true,
         deletable: true,
         updatedAt: full.updatedAt,
@@ -96,7 +97,9 @@ export function createLocalRepository(): TemplateRepository {
       }
       safeSetItem(RECORD_PREFIX + id, JSON.stringify(merged))
       const index = readIndex().map((t) =>
-        t.id === id ? { ...t, name: merged.name, updatedAt: merged.updatedAt } : t,
+        t.id === id
+          ? { ...t, name: merged.name, category: merged.category, updatedAt: merged.updatedAt }
+          : t,
       )
       writeIndex(index)
       return merged

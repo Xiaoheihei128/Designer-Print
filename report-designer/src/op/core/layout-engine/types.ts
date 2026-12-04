@@ -86,6 +86,15 @@ export interface RenderCell {
   valign?: 'top' | 'middle' | 'bottom'
   /** 单元格斜线（课表角标等）：none / down(左上→右下) / up(左下→右上) */
   diagonal?: 'none' | 'down' | 'up'
+  /**
+   * ★ 长文本溢出策略（来自 TableCell.textOverflow）：
+   * - 'wrap'（缺省）：换行，多行撑高
+   * - 'shrink'：字号已由引擎压进固定行高
+   * - 'clip'：渲染器按行高裁切
+   */
+  textOverflow?: 'wrap' | 'shrink' | 'clip'
+  /** clip 模式渲染器的裁切高度（mm）= 行高；rowSpan 合并格 = 合并组总高 */
+  clipHeightMm?: number
   /** 尾行聚合：该单元格是否为聚合 token（{{#totalSum}} 等） */
   isAgg?: boolean
   /** 聚合 token 类型（isAgg 为真时有效） */
@@ -123,6 +132,8 @@ export type RenderPart =
         bcid?: string
         /** ★ PR-C.5:二维码纠错等级(L/M/Q/H),区分同 path 不同纠错级的 cache key */
         errorLevel?: 'L' | 'M' | 'Q' | 'H'
+        /** ★ 是否在码下方显示文本（barcode 默认 true / qrcode 默认 false 由调用方决定） */
+        showText?: boolean
         /**
          * ★ PR-C:measurer 算出的最终渲染宽度(mm),已 clamp 到 colWidth-4mm。
          * renderer 在 lockRatio=true + widthMm 设了但 heightMm 没设时,
@@ -139,6 +150,13 @@ export type RenderPart =
         computedH?: number
         /** ★ PR-C:naturalDims aspect(供 renderer 参考,renderer 一般不直接用,因为 computedW/computedH 已包含) */
         aspect?: number
+        /**
+         * ★ 固定行高 + rowSpan 合并组 clamp 后的最终尺寸(mm)。
+         * 存在时 renderer 必须优先于 display.widthMm/heightMm 与 computedW/computedH 使用，
+         * 保证合并单元格不会把行撑高（行为语义见 TableCell.textOverflow / rowSpan 修复）。
+         */
+        clampedW?: number
+        clampedH?: number
       }
     }
   | {
@@ -156,6 +174,9 @@ export type RenderPart =
         computedW?: number
         /** ★ PR-C:图片最终渲染高度(mm) */
         computedH?: number
+        /** ★ 固定行高 + rowSpan 合并组 clamp 后的最终尺寸(mm)，与 svg 段语义一致 */
+        clampedW?: number
+        clampedH?: number
       }
     }
 
@@ -285,6 +306,7 @@ export type WarningCode =
   | 'SIGNATURE_EMPTY' // 签名为空（未手写）
   | 'PAGE_LIMIT_REACHED' // 触发最大页数保护
   | 'ROW_TOO_TALL' // 单行高于整页可用高度
+  | 'ROWSPAN_TRUNCATED' // rowSpan 跨出所在行区（表头/正文/表尾分段存储），已收敛
   | 'ROW_HAS_CODE_NOTSPLIT' // ★ PR-B:行含不可分割内容(条形码/二维码)被强制下推到下一页
   | 'CODE_NATURAL_DIMS_RUNTIME_FALLBACK' // ★ PR-C.5:naturalDims cache miss,运行时同步补码成功
   | 'CODE_NATURAL_DIMS_FAILED' // ★ PR-C.5:naturalDims cache miss,运行时同步补码失败(bwip-js 抛错)
@@ -311,11 +333,23 @@ export interface RenderWarning {
 
 /* ------------------------------- 引擎产物 ------------------------------- */
 
+/**
+ * 布局契约版本。原生/无浏览器渲染器必须按该版本解释 RenderRow.height：
+ * - 1.1：rowSpan 锚点内容差额已均分回被跨行（LayoutOptions.rowSpanHeight='expand'）
+ * - 1.0：旧模型，rowSpan 只写属性，行高不展开（'model'，仅兼容逃生）
+ */
+export const LAYOUT_SPEC_VERSION = '1.1'
+
+/** rowSpan 高度展开策略 */
+export type RowSpanHeightMode = 'model' | 'expand'
+
 export interface LayoutResult {
   pages: LayoutPage[]
   metrics: PageMetrics
   page: PageSetup
   warnings: RenderWarning[]
+  /** 见 LAYOUT_SPEC_VERSION */
+  layoutSpecVersion?: string
 }
 
 /** 求值上下文：数据根 + 行上下文 + 页码变量 */

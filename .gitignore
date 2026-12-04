@@ -28,6 +28,10 @@ vite.config.lib.*.d.ts
 # 误存的临时文档(非源码)
 report-designer/src/services/mockData/*.doc
 
+# 误存的截图(未被代码引用)
+report-designer/public/图片1.png
+report-designer/public/屏幕截图*.png
+
 # 渲染复现调试产物(临时输出,不入库)
 repro-out*.html
 

@@ -23,7 +23,7 @@
  * 打印吃的也是它，字体/颜色/对齐/合并因此天然一致（真·所见即所得）。
  * 未设置 `cells` 的老模板由 `buildDesignGrid` 从列配置瞬时推导，行为与旧版逐字节等价。
  */
-import type { HAlign, TableCell, TableCellStyle, TableColumn, TableControl } from '@op/types/control'
+import type { HAlign, TableCell, TableCellStyle, TableColumn, TableControl, CellFormat } from '@op/types/control'
 import { FILTERS, interpolate, resolveBinding, stringifyValue, formatCellValue } from './expression'
 import { resolveSegments } from './segments'
 import {
@@ -59,9 +59,10 @@ import {
   summaryLabel,
   type RowPlan,
 } from './group-engine'
-import { computeVMergeSpans } from './vmerge'
+import { computeVMergeSpans, cellIndexByColumn } from './vmerge'
+import { expandRowSpanHeights, type SpanRowMeta } from './span-height'
 import type { TextMeasurer } from './measure'
-import type { EvalContext, RenderCell, RenderPart, RenderRow, RenderWarning } from './types'
+import type { EvalContext, RenderCell, RenderPart, RenderRow, RenderWarning, RowSpanHeightMode } from './types'
 import {
   clampUserWidthToColumn,
   ensureCodeNaturalDimsSync,
@@ -721,7 +722,7 @@ function dataCellText(
   col: TableColumn | undefined,
   ctx: EvalContext,
   errors: string[],
-  svgLookup?: (segIdx: number, path: string, value: string) => string | undefined,
+  svgLookup?: (segIdx: number, path: string, value: string, format?: CellFormat) => string | undefined,
 ): { text: string; parts: RenderPart[] } {
   if (cell.segments && cell.segments.length) {
     // ★ Bug7 修复：单 text 段且为聚合 token → 短路返回 ''，让 buildFooterRow 接管
@@ -755,7 +756,7 @@ function staticCellText(
   fallback: string,
   ctx: EvalContext,
   errors: string[],
-  svgLookup?: (segIdx: number, path: string, value: string) => string | undefined,
+  svgLookup?: (segIdx: number, path: string, value: string, format?: CellFormat) => string | undefined,
 ): { text: string; parts: RenderPart[] } {
   // Plan B 步骤 3/5：仅走 v2 segments（cell.segments 由 buildDesignGrid migrateCell 兜底派生）
   if (cell.segments && cell.segments.length) {
@@ -826,6 +827,7 @@ function applyCellStyle(
   if (s.color) out.color = s.color
   if (s.valign) out.valign = s.valign
   if (s.diagonal) out.diagonal = s.diagonal
+  if (cell.textOverflow) out.textOverflow = cell.textOverflow
   return out
 }
 
@@ -896,14 +898,92 @@ function measureRowHeight(
     //   contentHeight 仍记录真实内容高（不含边框）：固定行高可能被内容撑破，
     //   sliceTable 用它还原浏览器真实占高。
     const userH = control.options?.rowHeight ?? 8
+    const rowH = Math.max(isHeader ? NATURAL_H : MIN_ROW_HEIGHT_FIXED, userH)
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i]!
+      // ★ textOverflow='shrink'：固定行高模式下二分字号，把文本压进行高
+      if (c.textOverflow === 'shrink') {
+        shrinkCellTextToFit(c, geo.widths[i] ?? 0, geo.pads[i] ?? DEFAULT_CELL_PADDING, measurer, rowH)
+      }
+      // clip 渲染器按行高裁切，这里把裁切高度下发给渲染层
+      if (c.textOverflow === 'clip') {
+        c.clipHeightMm = rowH
+      }
+    }
     return {
-      height: Math.max(isHeader ? NATURAL_H : MIN_ROW_HEIGHT_FIXED, userH),
-      contentHeight: measureRowContentHeight({ cells, geo }, measurer, naturalDims, warnings, control.id),
+      height: rowH,
+      // ★ shrink 文本按单行计高（渲染端不折行），避免预算按折行高虚增
+      contentHeight: measureRowContentHeight({ cells, geo }, measurer, naturalDims, warnings, control.id, rowH, true),
     }
   }
 
   const contentHeight = measureRowContentHeight({ cells, geo }, measurer, naturalDims, warnings, control.id)
   return { height: Math.max(MIN_ROW_HEIGHT, contentHeight), contentHeight }
+}
+
+/**
+ * ★ 固定行高 + textOverflow='shrink'：字号自适应「单行放下」。
+ *
+ * 用户在固定行高的单元格选「缩小字体」时，期望整段值不换行、字号自动变小塞进单元格宽度；
+ * 旧实现只按折行后的高度二分字号 —— 字号虽然变小，但文本仍会折成两行：
+ * 预览里 td 被两行内容撑高，把下方控件挤开。新语义：
+ *
+ * 1. 宽度：按自动换行规则测量，折行数 ≤ 文本显式换行行数（即没有任何自动折行）
+ * 2. 高度：行盒高 ≤ 行内容区高（单行字号也不能高过行高）
+ * 两者同时满足的最大字号（≤ 基础字号 / 单元格显式字号），最低 2pt。
+ * 2pt 仍放不下 → 按 2pt 输出，由单元格 overflow:hidden 水平裁切，**仍不折行**。
+ */
+function shrinkCellTextToFit(
+  cell: RenderCell,
+  widthMm: number,
+  padMm: number,
+  measurer: TextMeasurer,
+  rowHeightMm: number,
+): void {
+  const text = cell.text ?? ''
+  if (!text) return
+  const availW = Math.max(1, widthMm - padMm * 2)
+  const availH = Math.max(0.5, rowHeightMm - CELL_PADDING_Y * 2)
+  const explicitLines = Math.max(1, text.split(/\r\n|\r|\n/).length)
+  const measureAt = (fontSize: number): { lines: number; heightMm: number } =>
+    measurer.measure(text, {
+      fontSize,
+      fontWeight: cell.bold ? 'bold' : 'normal',
+      widthMm: availW,
+    })
+  // ★ 单行适配：只要出现自动折行（lines > 显式换行行数）就视为该字号放不下
+  const fits = (fontSize: number): boolean => {
+    const m = measureAt(fontSize)
+    return m.lines <= explicitLines && m.heightMm <= availH
+  }
+  const base = cell.fontSize ?? TABLE_FONT_SIZE
+  if (fits(base)) return
+  const MIN_FONT = 2
+  if (!fits(MIN_FONT)) {
+    cell.fontSize = MIN_FONT
+    return
+  }
+  let lo = MIN_FONT
+  let hi = base
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2
+    if (fits(mid)) lo = mid
+    else hi = mid
+  }
+  cell.fontSize = Math.max(MIN_FONT, Math.floor(lo * 10) / 10)
+}
+
+/** measureCellContentHeight 的可选上限（固定行高 / rowSpan 合并组 clamp 用） */
+interface CellMeasureLimits {
+  /** 非文本 part（svg/image）允许的最大高度（mm）；超出时写 meta.clampedW/H */
+  maxPartHeightMm?: number
+  /** clip 模式的内容高上限（mm，含内边距） */
+  clipHeightMm?: number
+  /**
+   * shrink 模式（固定行高）文本按单行计高：渲染层禁止自动换行（white-space:pre），
+   * 实际占高 = 显式换行行数 × 行高，不能按折行后高度记账，否则分页预算偏大。
+   */
+  shrinkTextSingleLine?: boolean
 }
 
 /** 真实内容高（不含单元格边框）= max(文本高, 段级形态高) + 上下内边距 */
@@ -913,52 +993,285 @@ function measureRowContentHeight(
   naturalDims?: Map<string, NaturalCodeDims>,
   warnings?: RenderWarning[],
   controlId?: string,
+  clipToRowHeightMm?: number,
+  shrinkSingleLine = false,
 ): number {
   let maxH = 0
   for (let i = 0; i < cells.length; i++) {
     const cell = cells[i]!
-    const avail = Math.max(1, (geo.widths[i] ?? 0) - (geo.pads[i] ?? DEFAULT_CELL_PADDING) * 2)
-    const { heightMm } = measurer.measure(cell.text ?? '', {
-      fontSize: cell.fontSize ?? TABLE_FONT_SIZE,
-      fontWeight: cell.bold ? 'bold' : 'normal',
-      widthMm: avail,
-    })
-    // ★ 段级形态高度:非 text part(qrcode/barcode/image)按 display.heightMm 决定。
-    // resolveSegments 已按 format kind 给合理默认(qrcode=15mm/barcode=25mm/image=15mm),
-    // 用户显式设置会覆盖。这里不再兜底 fontSize 公式 —— 老公式 13.5mm 不够 SVG 真实尺寸。
-    let cellPartH = 0
-    for (const p of cell.parts ?? []) {
-      if (p.kind === 'text') continue
-      const display = p.meta?.display
-      // 优先级 1:用户显式设了 heightMm → 直接用(向后兼容 PR-A 行为)。
-      // PR-C.5 不改这条路径,避免无 naturalDims 缓存时回归既有 25mm 默认。
-      if (display?.heightMm !== undefined) {
-        if (display.heightMm > cellPartH) cellPartH = display.heightMm
-        continue
-      }
+    const limits: CellMeasureLimits | undefined =
+      (cell.textOverflow === 'clip' && clipToRowHeightMm !== undefined) ||
+      (cell.textOverflow === 'shrink' && shrinkSingleLine)
+        ? {
+            clipHeightMm:
+              cell.textOverflow === 'clip' ? clipToRowHeightMm : undefined,
+            shrinkTextSingleLine: cell.textOverflow === 'shrink' && shrinkSingleLine,
+          }
+        : undefined
+    const h = measureCellContentHeight(
+      cell,
+      geo.widths[i] ?? 0,
+      geo.pads[i] ?? DEFAULT_CELL_PADDING,
+      measurer,
+      naturalDims,
+      warnings,
+      controlId,
+      limits,
+    )
+    if (h > maxH) maxH = h
+  }
+  return maxH
+}
+
+/** 单个 cell 的内容高（含上下内边距，不含边框）。rowSpan 展开与行高测量共用。 */
+function measureCellContentHeight(
+  cell: RenderCell,
+  widthMm: number,
+  padMm: number,
+  measurer: TextMeasurer,
+  naturalDims?: Map<string, NaturalCodeDims>,
+  warnings?: RenderWarning[],
+  controlId?: string,
+  limits?: CellMeasureLimits,
+): number {
+  const avail = Math.max(1, widthMm - padMm * 2)
+  const { heightMm } = measurer.measure(cell.text ?? '', {
+    fontSize: cell.fontSize ?? TABLE_FONT_SIZE,
+    fontWeight: cell.bold ? 'bold' : 'normal',
+    widthMm: avail,
+    // ★ shrink（固定行高）：渲染端 white-space:pre 不折行，按单行/显式换行记账
+    ...(limits?.shrinkTextSingleLine ? { wrap: false } : {}),
+  })
+  // ★ 段级形态高度:非 text part(qrcode/barcode/image)按 display.heightMm 决定。
+  // resolveSegments 已按 format kind 给合理默认(qrcode=15mm/barcode=25mm/image=15mm),
+  // 用户显式设置会覆盖。这里不再兜底 fontSize 公式 —— 老公式 13.5mm 不够 SVG 真实尺寸。
+  let cellPartH = 0
+  for (const p of cell.parts ?? []) {
+    if (p.kind === 'text') continue
+    const display = p.meta?.display
+    let partH: number | undefined
+    // 优先级 1:用户显式设了 heightMm → 直接用(向后兼容 PR-A 行为)。
+    if (display?.heightMm !== undefined) {
+      partH = display.heightMm
+    } else if (naturalDims && p.meta?.field) {
       // 优先级 2:naturalDims 缓存可用 → 按 aspect + clampedWidth 算行高(PR-C.5 新)。
       //   cache hit → 直接用;cache miss → ensureCodeNaturalDimsSync 同步补码
       //   补码成功 → 用 + CODE_NATURAL_DIMS_RUNTIME_FALLBACK 警告
       //   补码失败 → 走 display.heightMm 兜底 + CODE_NATURAL_DIMS_FAILED 警告
       //   userWidth > colWidth → 静默 clamp(避免 CSS 隐式压缩导致 Bug A 复发)
-      if (naturalDims && p.meta?.field) {
-        const computedH = computePartHeightFromNaturalDims(
-          p, avail, geo.widths[i] ?? 0, naturalDims, warnings, controlId,
-        )
-        if (computedH !== undefined) {
-          if (computedH > cellPartH) cellPartH = computedH
-          continue
-        }
-      }
-      // 优先级 3:无 naturalDims 缓存 / 无 userWidth 设值 → 用 display.heightMm 兜底
-      //   resolveSegments 已给 qrcode=15 / barcode=25 / image=15 默认值
-      const fallbackH = display?.heightMm ?? 0
-      if (fallbackH > cellPartH) cellPartH = fallbackH
+      partH = computePartHeightFromNaturalDims(
+        p, avail, widthMm, naturalDims, warnings, controlId,
+      )
     }
-    const effectiveH = Math.max(heightMm, cellPartH)
-    if (effectiveH > maxH) maxH = effectiveH
+    // 优先级 3:无 naturalDims 缓存 / 无 userWidth 设值 → 用 display.heightMm 兜底
+    if (partH === undefined) partH = display?.heightMm ?? 0
+    // ★ 固定行高 + rowSpan：把形态段 clamp 进合并组，避免撑高行
+    if (limits?.maxPartHeightMm !== undefined) {
+      clampPartHeight(p, limits.maxPartHeightMm)
+      const clampedH = effectivePartSize(p).h
+      partH = clampedH !== undefined ? clampedH : Math.min(partH, limits.maxPartHeightMm)
+    }
+    if (partH > cellPartH) cellPartH = partH
   }
-  return maxH + CELL_PADDING_Y * 2
+  const raw = Math.max(heightMm, cellPartH) + CELL_PADDING_Y * 2
+  // ★ clip：内容高按行高封顶，切片预算不再为被裁内容预留空间
+  return limits?.clipHeightMm !== undefined ? Math.min(raw, limits.clipHeightMm) : raw
+}
+
+/** 段级形态最小几何（与 renderer 输出优先级一致，用于 clamp 计算） */
+interface PartMetaLike {
+  display?: { widthMm?: number; heightMm?: number }
+  computedW?: number
+  computedH?: number
+  aspect?: number
+  clampedW?: number
+  clampedH?: number
+}
+
+/** 读取 part 当前将被 renderer 输出的尺寸（clamp 前基准） */
+function effectivePartSize(part: RenderPart): { w?: number; h?: number } {
+  if (part.kind === 'text') return {}
+  const meta = part.meta as PartMetaLike | undefined
+  if (!meta) return {}
+  if (meta.clampedW !== undefined || meta.clampedH !== undefined) {
+    return { w: meta.clampedW, h: meta.clampedH }
+  }
+  const d = meta.display
+  if (part.kind === 'image') return { w: d?.widthMm, h: d?.heightMm }
+  // svg：userW&userH → computedW&computedH → 单维
+  if (d?.widthMm !== undefined && d?.heightMm !== undefined) return { w: d.widthMm, h: d.heightMm }
+  if (meta.computedW !== undefined && meta.computedH !== undefined) {
+    return { w: meta.computedW, h: meta.computedH }
+  }
+  if (d?.widthMm !== undefined) return { w: d.widthMm }
+  if (d?.heightMm !== undefined) return { h: d.heightMm }
+  return {}
+}
+
+/**
+ * 把 part 尺寸按同一比例 clamp 到 maxHmm，写 meta.clampedW/clampedH（只缩不放大）。
+ * 以未 clamp 的有效尺寸为基准重复调用时结果稳定，不会二次缩放。
+ */
+function clampPartHeight(part: RenderPart, maxHmm: number): void {
+  if (!(maxHmm > 0)) return
+  if (part.kind === 'text') return
+  const meta = part.meta as PartMetaLike | undefined
+  if (!meta) return
+  const baseMeta: PartMetaLike = { ...meta, clampedW: undefined, clampedH: undefined }
+  const base = effectivePartSize({ ...part, meta: baseMeta } as RenderPart)
+  let { w, h } = base
+  if (h === undefined && w !== undefined && meta.aspect !== undefined && meta.aspect > 0) {
+    h = w / meta.aspect
+  }
+  if (h === undefined || h <= maxHmm + 1e-6) return
+  const k = maxHmm / h
+  meta.clampedH = Math.round(maxHmm * 1000) / 1000
+  if (w !== undefined) meta.clampedW = Math.round(w * k * 1000) / 1000
+}
+
+/** 从 RenderRow.cells（已按 colSpan/skip 压缩）推导与 cells 对齐的几何 */
+function spanMetaFor(
+  row: RenderRow,
+  columnWidths: number[],
+  columns: TableColumn[],
+): SpanRowMeta {
+  const cellColStarts: number[] = []
+  const cellWidths: number[] = []
+  const cellPads: number[] = []
+  let col = 0
+  for (const cell of row.cells) {
+    const span = Math.max(1, Math.floor(cell.colSpan ?? 1))
+    let w = 0
+    for (let k = 0; k < span; k++) w += columnWidths[col + k] ?? 0
+    cellColStarts.push(col)
+    cellWidths.push(w)
+    cellPads.push(columns[col]?.cellPadding ?? DEFAULT_CELL_PADDING)
+    col += span
+  }
+  return { cellColStarts, cellWidths, cellPads }
+}
+
+/**
+ * ★ 固定行高 + rowSpan 的"不展开"归一化。
+ *
+ * 用户语义：合并后的整块单元格行高 = 各合并行行高之和，**不再反过来改变行高**。
+ * 因此固定行高模式（以及布局网格）下不跑 expandRowSpanHeights，而是：
+ * 1) 把跨越行区边界的 rowSpan 收敛到剩余行数（ROWSPAN_TRUNCATED）
+ * 2) 合并组高度 = Σ 行高 + (span−1)×边框，把组内 svg/image 段等比例 clamp
+ *    （写 meta.clampedW/H，渲染器优先消费）——合并单元格内的二维码/条码不再撑高行
+ * 3) 重算锚行 contentHeight：不再把合并单元格的内容高重复计到锚行上；
+ *    文本等无法 clamp 的内容仍超出合并组时，把差额记到锚行，保证分页预算与 DOM 总高一致
+ */
+function normalizeFixedRowSpans(
+  rows: RenderRow[],
+  columnWidths: number[],
+  columns: TableColumn[],
+  measurer: TextMeasurer,
+  naturalDims: Map<string, NaturalCodeDims> | undefined,
+  warnings: RenderWarning[],
+  controlId: string,
+  borderMm: number,
+  /** true = 固定行高模式：启用 textOverflow='shrink' 单行缩字号（auto 模式保持折行） */
+  shrinkEnabled = false,
+): void {
+  if (rows.length === 0) return
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r]!
+    const meta = spanMetaFor(row, columnWidths, columns)
+    const remain = rows.length - r
+    let maxContentH = 0
+    for (let i = 0; i < row.cells.length; i++) {
+      const cell = row.cells[i]!
+      if (cell.consumed) continue
+      const widthMm = meta.cellWidths[i] ?? 0
+      const padMm = meta.cellPads[i] ?? DEFAULT_CELL_PADDING
+      const declared = Math.max(1, Math.floor(cell.rowSpan ?? 1))
+      let span = Math.min(declared, remain)
+      if (span < declared) {
+        warnings.push({
+          code: 'ROWSPAN_TRUNCATED',
+          message: `单元格 rowSpan=${declared} 超出所在行区剩余 ${remain} 行，已收敛为 ${span}。`,
+          controlId,
+        })
+        row.cells[i] = span > 1 ? { ...cell, rowSpan: span } : { ...cell, rowSpan: undefined }
+      }
+      if (span > 1) {
+        let groupH = 0
+        for (let k = 0; k < span; k++) groupH += rows[r + k]!.height
+        groupH += (span - 1) * borderMm
+        if (shrinkEnabled && cell.textOverflow === 'shrink') {
+          shrinkCellTextToFit(cell, widthMm, padMm, measurer, groupH)
+        }
+        const innerMax = Math.max(0.5, groupH - CELL_PADDING_Y * 2)
+        const required = measureCellContentHeight(
+          cell,
+          widthMm,
+          padMm,
+          measurer,
+          naturalDims,
+          warnings,
+          controlId,
+          {
+            maxPartHeightMm: innerMax,
+            clipHeightMm: cell.textOverflow === 'clip' ? groupH : undefined,
+            shrinkTextSingleLine: shrinkEnabled && cell.textOverflow === 'shrink',
+          },
+        )
+        if (cell.textOverflow === 'clip') {
+          row.cells[i] = { ...(row.cells[i] ?? cell), clipHeightMm: groupH }
+        }
+        // 文本仍高于合并组 → 浏览器会撑高该 rowspan 格；按差额记到锚行
+        const excess = Math.max(0, required - groupH)
+        if (row.height + excess > maxContentH) maxContentH = row.height + excess
+        continue
+      }
+      // 普通单元格（含被收敛后 span=1 的格）
+      if (cell.textOverflow === 'clip') {
+        row.cells[i] = { ...(row.cells[i] ?? cell), clipHeightMm: row.height }
+      }
+      const h = measureCellContentHeight(
+        cell,
+        widthMm,
+        padMm,
+        measurer,
+        naturalDims,
+        warnings,
+        controlId,
+        cell.textOverflow === 'clip'
+          ? { clipHeightMm: row.height }
+          : cell.textOverflow === 'shrink' && shrinkEnabled
+            ? { shrinkTextSingleLine: true }
+            : undefined,
+      )
+      if (h > maxContentH) maxContentH = h
+    }
+    row.contentHeight = Math.max(maxContentH, CELL_PADDING_Y * 2)
+  }
+}
+
+/**
+ * 对一段行区（表头 / 正文 / 表尾）执行 rowSpan 高度展开。
+ * 三段分开调用：跨段 rowSpan 会被收敛并告警（原生渲染器不支持跨段合并）。
+ */
+function expandRowSpansInModel(
+  rows: RenderRow[],
+  columnWidths: number[],
+  columns: TableColumn[],
+  measurer: TextMeasurer,
+  naturalDims: Map<string, NaturalCodeDims> | undefined,
+  warnings: RenderWarning[],
+  controlId: string,
+  borderMm: number,
+): void {
+  if (rows.length === 0) return
+  const metas = rows.map((row) => spanMetaFor(row, columnWidths, columns))
+  expandRowSpanHeights(
+    rows,
+    metas,
+    (cell, widthMm, padMm) =>
+      measureCellContentHeight(cell, widthMm, padMm, measurer, naturalDims, warnings, controlId),
+    { borderMm, warnings, controlId },
+  )
 }
 
 /**
@@ -989,11 +1302,12 @@ function computePartHeightFromNaturalDims(
   if (!meta?.field) return undefined
   const fmtKind = meta.formatKind
   if (fmtKind !== 'barcode' && fmtKind !== 'qrcode') return undefined
-  // 用最小化的 CellFormat 喂 makeCodeKey,只含 bcid/errorLevel(其它字段非 cache key)
+  // 用最小化的 CellFormat 喂 makeCodeKey,只含 bcid/errorLevel/showText(其它字段非 cache key)
   const fmtLike = {
     kind: fmtKind,
     bcid: meta.bcid,
     errorLevel: meta.errorLevel,
+    showText: meta.showText,
   } as Parameters<typeof makeCodeKey>[2]
   const value = meta.value ?? ''
   // ★ PR-C.5:cache miss 同步补码 —— 写回 cache + 警告
@@ -1031,7 +1345,8 @@ function computePartHeightFromNaturalDims(
   if (qrSizeMm !== undefined) {
     const { actual: clampedSize } = clampUserWidthToColumn(qrSizeMm, rawColWidthMm, 4)
     computedW = clampedSize
-    computedH = clampedSize
+    // ★ showText=true 时下方多一行文字，自然高度 = 宽度 × 1.2（aspect 已含该比例）
+    computedH = clampedSize / Math.max(0.01, dims.aspect)
   } else if (lockRatio) {
     computedW = userW !== undefined ? clampedW : dims.naturalWidthMm
     computedH = computedW / Math.max(0.01, dims.aspect)
@@ -1069,13 +1384,19 @@ export interface BuildTableOptions {
    * 用 lookup 函数而非 Map:让 caller 自定 key 策略(同 cell 内 resolveSegments 的
    * segIdx 是 cell-local;caller 负责把它转成全局 key,例如 `${cellIdx}:${segIdx}:...`)。
    */
-  svgLookup?: (segIdx: number, path: string, value: string) => string | undefined
+  svgLookup?: (segIdx: number, path: string, value: string, format?: CellFormat) => string | undefined
   /**
    * ★ PR-C.5:naturalDims 缓存 —— 由 pagination-engine 预生成 (path,value,bcid,errorLevel) →
    * NaturalCodeDims。measurer 在 cache miss 时同步补码,bwip-js 失败则 25mm 兜底。
    * 未传 → measurer 用 defaultDisplayForFormat.heightMm 兜底(向后兼容)。
    */
   naturalDims?: Map<string, NaturalCodeDims>
+  /**
+   * rowSpan 高度展开策略：
+   * - 'expand'（默认）：锚点内容高差额均分到被跨行（原生渲染器依赖）
+   * - 'model'：旧模型，仅写 rowSpan 属性不展开行高（兼容逃生）
+   */
+  rowSpanHeight?: RowSpanHeightMode
 }
 
 export function buildTableModel({
@@ -1086,6 +1407,7 @@ export function buildTableModel({
   heightMm,
   svgLookup,
   naturalDims,
+  rowSpanHeight = 'expand',
 }: BuildTableOptions): TableModel {
   const warnings: RenderWarning[] = []
   // 老模板兼容：列无 id 时运行时补齐（不写回持久化，详见 ensureColumnIds 注释）
@@ -1180,6 +1502,13 @@ export function buildTableModel({
     const rows: RenderRow[] = []
     for (let r = grid.headerRows; r < grid.rowCount; r++) {
       rows.push(buildStaticRow(grid.cells[r] ?? [], heights[r], spanLayout[r]!))
+    }
+    // ★ 固定行高/布局网格：合并单元格不再反向撑高行。
+    //   合并组高 = 各行高之和；组内 svg/image clamp 进组高，其余内容按需记入 contentHeight。
+    if (rowSpanHeight === 'expand') {
+      const fixedRows = (control.options?.rowHeightMode ?? 'auto') === 'fixed'
+      normalizeFixedRowSpans(headerRows, columnWidths, columns, measurer, naturalDims, warnings, control.id, 0, fixedRows)
+      normalizeFixedRowSpans(rows, columnWidths, columns, measurer, naturalDims, warnings, control.id, 0, fixedRows)
     }
     flushErrors()
     return {
@@ -1504,18 +1833,21 @@ function buildFooterRow(rowCells: TableCell[], spanRow: CellSpan[]): RenderRow {
       columns,
       options: { columns: vMergeCfg.columns, breakOnGroup: vMergeCfg.breakOnGroup },
     })
-    // 1) 锚点写 rowSpan（仅 vMerge 列；行高不放大——
-    //    HTML rowspan=N 已让锚格视觉占 N 行高，浏览器自动撑满）
+    // 1) 锚点写 rowSpan（仅 vMerge 列；行高展开由下方 expandRowSpansInModel 统一处理）
     for (let p = 0; p < rows.length; p++) {
       const rowSpans = spans[p]
       if (!rowSpans || rowSpans.length === 0) continue
       const row = rows[p]!
       if (row.kind !== 'data') continue
       const cells = row.cells
-      for (let c = 0; c < cells.length; c++) {
+      // 列下标 → cells 下标（模板行可能有 colSpan，cells 被压缩，不能直接用列下标）
+      const colToCell = cellIndexByColumn(cells)
+      for (let c = 0; c < rowSpans.length; c++) {
         const rs = rowSpans[c]
+        const ci = colToCell[c]
+        if (ci === undefined || ci < 0) continue
         if (rs && rs > 1) {
-          cells[c] = { ...cells[c]!, rowSpan: rs }
+          cells[ci] = { ...cells[ci]!, rowSpan: rs }
         }
       }
     }
@@ -1532,11 +1864,32 @@ function buildFooterRow(rowCells: TableCell[], spanRow: CellSpan[]): RenderRow {
       for (const p of consumed) {
         const row = rows[p]
         if (!row) continue
+        const colToCell = cellIndexByColumn(row.cells)
         for (const c of colIdxs) {
-          const cell = row.cells[c]
-          if (cell) row.cells[c] = { ...cell, consumed: true }
+          const ci = colToCell[c]
+          if (ci === undefined || ci < 0) continue
+          const cell = row.cells[ci]
+          if (cell) row.cells[ci] = { ...cell, consumed: true }
         }
       }
+    }
+  }
+
+  // vMerge 折叠完成后再处理 rowSpan：
+  // - auto 行高：锚点内容差额均分回被跨行（expandRowSpansInModel）
+  // - fixed 行高：不展开行高，合并组高 = Σ 行高，clamp 组内码/图 + 归一 contentHeight
+  if (rowSpanHeight === 'expand') {
+    const borders = control.options?.borders ?? 'all'
+    const rowBorder = borders === 'all' || borders === 'horizontal' ? 0.2 : 0
+    const fixedRows = (control.options?.rowHeightMode ?? 'auto') === 'fixed'
+    if (fixedRows) {
+      normalizeFixedRowSpans(headerRows, columnWidths, columns, measurer, naturalDims, warnings, control.id, rowBorder, true)
+      normalizeFixedRowSpans(rows, columnWidths, columns, measurer, naturalDims, warnings, control.id, rowBorder, true)
+      normalizeFixedRowSpans(footerRows, columnWidths, columns, measurer, naturalDims, warnings, control.id, rowBorder, true)
+    } else {
+      expandRowSpansInModel(headerRows, columnWidths, columns, measurer, naturalDims, warnings, control.id, rowBorder)
+      expandRowSpansInModel(rows, columnWidths, columns, measurer, naturalDims, warnings, control.id, rowBorder)
+      expandRowSpansInModel(footerRows, columnWidths, columns, measurer, naturalDims, warnings, control.id, rowBorder)
     }
   }
 

@@ -11,10 +11,14 @@
  *
  * 【2026-10-21】新增 detailKey / columnBinding 覆盖 —— 前缀写死 'ReportItems[].'
  *   导致明细数组真叫 dataSource / listData 的文件列改名全部静默失效。
+ *
+ * 【2026-11-16】纯标量根对象 {a:1,b:'x'} 从「报错」改成「按根记录导入」——
+ *   原来用户只能在外层套 [] 变成 ReportItems[],绑定路径被迫变成 ReportItems[].a。
  */
 import { describe, expect, it } from 'vitest'
 // normalizeJsonRecords 未导出,所以全部用 parseDataFile 走完整 JSON 路径间接验证。
-import { parseDataFile } from './data-import'
+import { hasEnvelopeContent, parseDataFile } from './data-import'
+import materialCard from '@/services/mockData/material-card-single.json'
 
 function makeFile(name: string, content: string): File {
   return new File([new Blob([content], { type: 'application/json' })], name, {
@@ -136,9 +140,57 @@ describe('parseDataFile —— JSON 业务信封', () => {
     await expect(parseDataFile(f)).rejects.toThrow(/文件内容为空/)
   })
 
-  it('只有标量没有对象 → 抛「没有任何对象型字段」(2026-10-21 新消息)', async () => {
+  it('只含空数组 → 抛「没有可绑定的字段」', async () => {
+    await expect(parseDataFile(makeFile('a.json', JSON.stringify({ a: [] })))).rejects.toThrow(
+      /可绑定的字段/,
+    )
+    await expect(
+      parseDataFile(makeFile('b.json', JSON.stringify({ ReportItems: [] }))),
+    ).rejects.toThrow(/可绑定的字段/)
+    await expect(
+      parseDataFile(makeFile('c.json', JSON.stringify({ a: [], b: [] }))),
+    ).rejects.toThrow(/可绑定的字段/)
+  })
+
+  // ★ 2026-11-16 行为反转:纯标量根对象(无明细行、无 Header 包一层)也是合法形态。
+  //   以前这里抛「没有任何对象型字段」;用户的绕法是外层加 [] 变成 ReportItems[],
+  //   与「直接按根对象绑定 a / b」的本意违背。
+  it('纯标量根对象 {a,b} → 按根记录导入,字段路径就是裸键名(行为反转回归)', async () => {
+    const f = makeFile('a.json', JSON.stringify({ a: 1, b: 'x' }))
+    const res = await parseDataFile(f)
+    expect(res.rows).toEqual([])
+    expect(res.detailKey).toBeNull()
+    expect(res.columnBinding).toEqual({ tableId: '__root__', pathPrefix: '' })
+    expect(res.columns.map((c) => c.key)).toEqual(['a', 'b'])
+    // 拼上前缀(空串)后仍是裸键名 —— 与 introspect-json 的 __root__ 表逐字对齐
+    const paths = res.columns.map((c) => res.columnBinding.pathPrefix + c.key)
+    expect(paths).toEqual(['a', 'b'])
+    // 信封原样保留:渲染时 {{a}} / {{b}} 直接取 data.a / data.b
+    expect(res.envelope).toEqual({ a: 1, b: 'x' })
+  })
+
+  it('纯标量 + 标量数组 → 数组当叶子出列,前缀仍为空', async () => {
     const f = makeFile('a.json', JSON.stringify({ version: 1, tags: ['a', 'b'] }))
-    await expect(parseDataFile(f)).rejects.toThrow(/没有任何对象型字段/)
+    const res = await parseDataFile(f)
+    expect(res.detailKey).toBeNull()
+    expect(res.columnBinding).toEqual({ tableId: '__root__', pathPrefix: '' })
+    expect(res.columns.map((c) => c.key)).toEqual(['version', 'tags'])
+  })
+
+  // ★ 真实文件回归:秤具标识卡是 29 个扁平顶层字段(其中几个 value 是 null),
+  //   没有 Header 包一层 —— 2026-10-21 的回归测试用的是合成 {Header:{...}},
+  //   所以当时没发现真实文件仍被挡在门外。
+  it('真实文件 material-card-single.json → 根模式导入 29 个裸字段', async () => {
+    const res = await parseDataFile(
+      makeFile('material-card-single.json', JSON.stringify(materialCard)),
+    )
+    expect(res.detailKey).toBeNull()
+    expect(res.columnBinding).toEqual({ tableId: '__root__', pathPrefix: '' })
+    expect(res.columns.length).toBe(29)
+    const keys = res.columns.map((c) => c.key)
+    expect(keys).toContain('code')
+    expect(keys).toContain('scaleUnit')
+    expect(keys).toContain('precisionError')
   })
 
   // ★ 2026-10-21 行为反转:单实体单据(秤具标识卡)是合法形态,以前这里抛
@@ -219,5 +271,25 @@ describe('parseDataFile —— detailKey / columnBinding(2026-10-21)', () => {
       'Header.list[].c',
       'Header.scalars',
     ])
+  })
+})
+
+describe('hasEnvelopeContent —— 「有没有东西可导入」的判据(2026-11-16)', () => {
+  it('标量 / 非空数组 / plain object 都算内容', () => {
+    expect(hasEnvelopeContent({ a: 1 })).toBe(true)
+    expect(hasEnvelopeContent({ a: 'x' })).toBe(true)
+    expect(hasEnvelopeContent({ a: null })).toBe(true)
+    expect(hasEnvelopeContent({ a: ['x'] })).toBe(true)
+    expect(hasEnvelopeContent({ Header: { id: 1 } })).toBe(true)
+    expect(hasEnvelopeContent({ ReportItems: [{ id: 1 }] })).toBe(true)
+  })
+
+  it('空数组故意不算 —— 保住「明细行被用户删光」的报错路径', () => {
+    expect(hasEnvelopeContent({})).toBe(false)
+    expect(hasEnvelopeContent({ a: [] })).toBe(false)
+    expect(hasEnvelopeContent({ ReportItems: [] })).toBe(false)
+    expect(hasEnvelopeContent({ a: [], b: [] })).toBe(false)
+    expect(hasEnvelopeContent(null)).toBe(false)
+    expect(hasEnvelopeContent(undefined)).toBe(false)
   })
 })

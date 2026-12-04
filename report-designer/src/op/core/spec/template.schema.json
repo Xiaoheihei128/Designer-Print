@@ -111,7 +111,7 @@
           "additionalProperties": true
         },
         "dataSource": { "type": "string" },
-        "mode": { "enum": ["standard", "appendix"], "description": "LabelGrid 模式:standard=通用 / appendix=附录图片墙预设(首卡 children 完全可编辑)" },
+        "mode": { "enum": ["standard", "appendix"], "description": "LabelGrid 模式:standard=通用 / appendix=附录图片预设(首卡 children 完全可编辑)" },
         "forceNewPage": { "type": "boolean", "description": "appendix 模式:把网格推到下一页顶部" },
         "cornerRadius": { "type": "number", "description": "appendix 模式:卡片圆角(mm),>0 走 roundRect 路径" },
         "cardBorder": { "type": "boolean", "description": "appendix 模式:卡片边框开关,默认 true" },

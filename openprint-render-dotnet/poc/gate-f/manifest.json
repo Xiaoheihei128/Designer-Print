@@ -1,0 +1,24 @@
+{
+  "generatedFrom": [
+    "01-empty-01-_.json",
+    "03-stress-01-_.json"
+  ],
+  "cases": [
+    {
+      "file": "empty.json",
+      "rows": 0,
+      "pageHeightMm": 297
+    },
+    {
+      "file": "rows-120-a4.json",
+      "rows": 120,
+      "pageHeightMm": 297
+    },
+    {
+      "file": "rows-120-singlepage.json",
+      "rows": 120,
+      "pageHeightMm": 2000
+    }
+  ],
+  "note": "rows-120-singlepage 仅用于把 120 行布局成本与分页成本分开；A4 变体是真实形态。"
+}

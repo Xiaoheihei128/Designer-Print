@@ -13,6 +13,12 @@ import type { MatchRule, TemplateData } from '@op/types/template'
 export interface TemplateRecord {
   id: string
   name: string
+  /**
+   * 模板类型 = 后端 PrintTemplate.Category（UMC 独立列）。
+   * 业务打印时先按它过滤候选模板，再在候选内跑 MatchRules 自动匹配
+   * （RenderPost / RenderGet / RenderImage 的 templateType 参数）。
+   */
+  category?: string
   /** 权限（云端返回；本地实现恒为可编辑可删除） */
   editable?: boolean
   deletable?: boolean
@@ -29,6 +35,8 @@ export interface TemplateRecord {
 export interface TemplateSummary {
   id: string
   name: string
+  /** 模板类型（后端 PrintTemplate.Category），列表展示/筛选用 */
+  category?: string
   editable?: boolean
   deletable?: boolean
   updatedAt?: string

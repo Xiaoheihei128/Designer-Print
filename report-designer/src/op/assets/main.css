@@ -6,43 +6,14 @@
   --brand-border: #e5e7eb;
 }
 
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-  padding: 0;
-}
+/* =========================================================================
+ * ★ 2026-11-27：本文件会被打进「设计器库 CSS」，在宿主里全局生效。
+ *   因此**禁止**出现 html / body / #app / * 这类全局选择器 ——
+ *   front-main 嵌入后整站「顶格变居中」就是被这类规则带偏的
+ *   （另一处是 lib-entry 误引的 demo ../style.css，已移除）。
+ *   独立运行需要的外壳样式在 ./app-shell.css，只允许 src/main.ts 引入。
+ * ========================================================================= */
 
-/* naive-ui Provider 会在 #app 下包一层无样式 div，补齐高度链 */
-#app > div {
-  height: 100%;
-}
-
-body {
-  font-family:
-    Inter,
-    'Source Han Sans CN',
-    'PingFang SC',
-    'Microsoft YaHei',
-    system-ui,
-    -apple-system,
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  background: var(--brand-bg);
-  color: var(--brand-text-1);
-  overflow: hidden;
-}
-
-/* html.dark 下 body 由 NGlobalStyle 同步 bodyColor；这里加一个过渡让切换更顺 */
-* {
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease,
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
 /* 画布/标尺/控件本身不需要过渡，否则拖拽有拖影 */
 canvas,
 svg,

@@ -20,7 +20,7 @@ export async function loadFonts(defs: import('@op/core/export-engine/fonts').Fon
   const fontsApi = (document as unknown as { fonts: { add(f: FontFace): void; delete(f: FontFace): void } }).fonts
   const faces: FontFace[] = []
   for (const d of defs) {
-    const ff = new FontFace(d.family, `url(${d.src})`, {
+    const ff = new FontFace(d.family, `url("${d.src}")`, {
       weight: d.weight !== undefined ? String(d.weight) : 'normal',
       style: d.style ?? 'normal',
     })

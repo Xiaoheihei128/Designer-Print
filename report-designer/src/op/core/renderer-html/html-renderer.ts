@@ -27,6 +27,7 @@ import type {
   PlacedControl,
   PlacedTable,
   PlacedNode,
+  RenderCell,
   RenderRow,
   GridLine,
 } from '@op/core/layout-engine/types'
@@ -132,6 +133,17 @@ function renderCode(node: PlacedControl, svg: string): string {
 }
 
 /**
+ * ★ clip 模式：把单元格内容包进固定高度裁切容器（不撑高行）。
+ * 内容盒可用高 = 行高 − 上下内边距 − 上下边框（0.2mm×2）。
+ * 压缩行（height < NATURAL_H）的内边距按 compactCellStyle 缩放。
+ */
+function wrapCellClip(inner: string, heightMm: number): string {
+  const padY = heightMm < NATURAL_H ? compactCellStyle(heightMm).padY : 1.2
+  const avail = Math.max(0.5, heightMm - padY * 2 - 0.4)
+  return `<div class="op-cell-clip" style="height:${mmv(avail)}mm">${inner}</div>`
+}
+
+/**
  * 渲染单元格内部内容 —— 段级形态(text/svg/image)按 part.kind 分支输出。
  * 老路径无 parts → 直接 escapeHtml(cell.text)(保持字节级兼容)。
  *
@@ -140,7 +152,16 @@ function renderCode(node: PlacedControl, svg: string): string {
  * - svg part → 原始内联(svg 由 bwip-js/qrcode 库自身生成,不带用户内容)
  * - image part → escapeHtml src/alt(防 XSS via src=javascript:)
  */
-function renderCellInner(cell: RenderCell): string {
+function renderCellInner(cell: RenderCell, rowHeightMm: number): string {
+  const body = renderCellParts(cell)
+  // ★ textOverflow='clip'：按行高/合并组高裁切（clipHeightMm 由引擎写入）
+  if (cell.textOverflow === 'clip') {
+    return wrapCellClip(body, cell.clipHeightMm ?? rowHeightMm)
+  }
+  return body
+}
+
+function renderCellParts(cell: RenderCell): string {
   if (!cell.parts || cell.parts.length === 0) {
     return escapeHtml(cell.text) || '<br>'
   }
@@ -170,9 +191,16 @@ function renderCellInner(cell: RenderCell): string {
       const userH = display?.heightMm
       const computedW = p.meta?.computedW
       const computedH = p.meta?.computedH
+      const clampedW = p.meta?.clampedW
+      const clampedH = p.meta?.clampedH
       let outW: number | undefined
       let outH: number | undefined
-      if (userW !== undefined && userH !== undefined) {
+      if (clampedW !== undefined || clampedH !== undefined) {
+        // ★ 固定行高 + rowSpan：引擎按合并组高度 clamp 后的尺寸优先于一切，
+        //   保证合并单元格里的二维码/条码不会把行撑高
+        outW = clampedW
+        outH = clampedH
+      } else if (userW !== undefined && userH !== undefined) {
         // 两维都设了 → 严格按用户设值(CSS max-width:100% 隐式 clamp)
         outW = userW
         outH = userH
@@ -207,10 +235,13 @@ function renderCellInner(cell: RenderCell): string {
     // image
     const fit = p.meta?.fit ?? 'contain'
     const d = p.meta?.display
+    // ★ clamp 优先（rowSpan 合并组高度限制）
+    const imgW = p.meta?.clampedW ?? d?.widthMm
+    const imgH = p.meta?.clampedH ?? d?.heightMm
     const style = [
       fit ? `object-fit:${fit}` : '',
-      d?.widthMm ? `width:${mmv(d.widthMm)}` : '',
-      d?.heightMm ? `height:${mmv(d.heightMm)}` : '',
+      imgW ? `width:${mmv(imgW)}` : '',
+      imgH ? `height:${mmv(imgH)}` : '',
     ]
       .filter(Boolean)
       .join(';')
@@ -341,16 +372,28 @@ function rowStyleAttr(row: RenderRow): string {
  * 输出单元格完整样式。
  * 只写**显式设置过**的属性，其余交给 `tableCss()` 的类规则兜底 —— 设计期 overlay
  * （table-design-render.ts）走的是同一套取舍，两端因此像素级一致。
+ *
+ * @param shrinkSingleLine 固定行高 + textOverflow='shrink'：引擎已按「单行放下」
+ *   缩小字号，这里用 white-space:pre 强制不自动折行（超宽部分由 td overflow:hidden
+ *   水平裁切），避免浏览器字体度量差异导致折行把行撑高。
  */
-function renderRow(row: RenderRow, striped: boolean): string {
+function renderRow(
+  row: RenderRow,
+  striped: boolean,
+  shrinkSingleLine = false,
+  rowIndex = 0,
+  totalRows = 1,
+  edgeRight?: boolean[],
+): string {
   const cls = [ROW_CLASS[row.kind]]
   if (striped && row.kind === 'data' && (row.dataIndex ?? 0) % 2 === 1) cls.push('is-striped')
 
   const cells = row.cells
+    .map((cell, cellIdx) => ({ cell, cellIdx }))
     // vMerge：consumed=true 的 cell 不输出 <td>（上方锚行 rowspan 已"吞掉"该格位）
     // 同行其他列照常输出 —— vMerge 仅合并指定列，其他列每行独立显示
-    .filter((cell) => !cell.consumed)
-    .map((cell) => {
+    .filter(({ cell }) => !cell.consumed)
+    .map(({ cell, cellIdx }) => {
       const style = [
         `text-align:${cell.align ?? 'left'}`,
         cell.background ? `background-color:${cssValue(cell.background)}` : null,
@@ -364,14 +407,70 @@ function renderRow(row: RenderRow, striped: boolean): string {
         cell.color ? `color:${cssValue(cell.color)}` : null,
         cell.valign ? `vertical-align:${cell.valign}` : null,
         cell.diagonal ? diagonalBackground(cell.diagonal) : null,
+        shrinkSingleLine && cell.textOverflow === 'shrink' ? 'white-space:pre' : null,
       ]
       const span = cell.colSpan && cell.colSpan > 1 ? ` colspan="${cell.colSpan}"` : ''
       const rspan = cell.rowSpan && cell.rowSpan > 1 ? ` rowspan="${cell.rowSpan}"` : ''
-      return `<td${span}${rspan}${styleAttr(style)}>${renderCellInner(cell)}</td>`
+      // ★ 合并组延伸到本表末行：锚点 td 不在 tr:last-child 里，需由该 class 补下边框。
+      //   合并组在表中间结束时不加（下一行同列 td 的 border-top 已画出唯一一条线，
+      //   再加 border-bottom 会贴成 0.4mm 双线 —— 用户反馈的"合并处粗黑边"）。
+      const tdCls: string[] = []
+      if (cell.rowSpan && cell.rowSpan > 1 && rowIndex + cell.rowSpan >= totalRows) {
+        tdCls.push('is-rowspan-end')
+      }
+      // ★ 只有真正压到表格右边缘的格才补右边框（替代 td:last-child，
+      //   避免 rowspan 覆盖行的内部末格与锚点左边框叠成 0.4mm 粗线）
+      if (edgeRight?.[cellIdx]) tdCls.push('is-edge-right')
+      const clsAttr = tdCls.length ? ` class="${tdCls.join(' ')}"` : ''
+      return `<td${span}${rspan}${clsAttr}${styleAttr(style)}>${renderCellInner(cell, row.height)}</td>`
     })
     .join('')
 
   return `<tr class="${cls.join(' ')}" style="${escapeHtml(rowStyleAttr(row))}">${cells}</tr>`
+}
+
+/**
+ * 每行每格是否"真正压到表格右边缘"（is-edge-right）。
+ *
+ * 不能用 CSS `td:last-child`：右侧列被 rowspan 覆盖时，被覆盖行的 DOM 末格落在
+ * 表格内部（该列被上方合并锚点占住），给它画 border-right 会与锚点的 border-left
+ * 在 separate 边框模型下贴成 0.4mm 粗线（用户反馈的"合并处粗黑边"）。
+ *
+ * 复刻浏览器表格布局：rowspan 占位（carry）+ consumed 跳过 + colSpan 跨列，
+ * 逐格推进列号；只有"本格跨到最后一列"才输出 true。
+ */
+function computeEdgeRight(allRows: RenderRow[], colCount: number): boolean[][] {
+  const out: boolean[][] = []
+  const carry = new Array<number>(colCount).fill(0)
+  for (let r = 0; r < allRows.length; r++) {
+    const row = allRows[r]!
+    const flags: boolean[] = []
+    let col = 0
+    for (const cell of row.cells) {
+      // consumed：该列被上方 vMerge 锚点占住，本行不输出 td，也不推进列号
+      if (cell.consumed) {
+        flags.push(false)
+        continue
+      }
+      while (col < colCount && (carry[col] ?? 0) > 0) col++
+      const span = Math.min(
+        Math.max(1, Math.floor(cell.colSpan ?? 1)),
+        Math.max(1, colCount - col),
+      )
+      const rowSpan = Math.min(
+        Math.max(1, Math.floor(cell.rowSpan ?? 1)),
+        Math.max(1, allRows.length - r),
+      )
+      flags.push(col + span >= colCount)
+      for (let k = 0; k < span; k++) {
+        if (col + k < colCount) carry[col + k] = Math.max(carry[col + k] ?? 0, rowSpan)
+      }
+      col += span
+    }
+    for (let c = 0; c < colCount; c++) if ((carry[c] ?? 0) > 0) carry[c]!--
+    out.push(flags)
+  }
+  return out
 }
 
 function renderTable(node: PlacedTable): string {
@@ -380,15 +479,26 @@ function renderTable(node: PlacedTable): string {
   const striped = opts.striped ?? false
   const va = opts.verticalAlign ?? 'middle'
   const tableStyle = opts.tableStyle ?? 'none'
+  const shrinkSingleLine = (opts.rowHeightMode ?? 'auto') === 'fixed'
 
   const cols = node.columnWidths
     .map((w) => `<col style="width:${mmv(w)}">`)
     .join('')
 
   const body: string[] = []
-  for (const row of node.headerRows) body.push(renderRow(row, false))
-  for (const row of node.rows) body.push(renderRow(row, striped))
-  for (const row of node.footerRows) body.push(renderRow(row, false))
+  const allRows = [...node.headerRows, ...node.rows, ...node.footerRows]
+  const totalRows = allRows.length
+  const edgeRight = computeEdgeRight(allRows, node.columnWidths.length)
+  let rowIndex = 0
+  for (const row of node.headerRows) {
+    body.push(renderRow(row, false, shrinkSingleLine, rowIndex, totalRows, edgeRight[rowIndex++]))
+  }
+  for (const row of node.rows) {
+    body.push(renderRow(row, striped, shrinkSingleLine, rowIndex, totalRows, edgeRight[rowIndex++]))
+  }
+  for (const row of node.footerRows) {
+    body.push(renderRow(row, false, shrinkSingleLine, rowIndex, totalRows, edgeRight[rowIndex++]))
+  }
 
   const style = [
     `left:${mmv(node.left)}`,

@@ -19,7 +19,20 @@ export interface FontFaceDef {
   style?: string
 }
 
+/** data URI 的 font MIME（如 `font/woff2`），非 data URI 返回 undefined */
+function dataUriFontMime(src: string): string | undefined {
+  return /^data:(font\/[a-z0-9-]+)/i.exec(src)?.[1]?.toLowerCase()
+}
+
 function fontFormat(src: string): string {
+  const mime = dataUriFontMime(src)
+  if (mime) {
+    if (mime === 'font/ttf' || mime === 'font/truetype') return 'truetype'
+    if (mime === 'font/otf' || mime === 'font/opentype') return 'opentype'
+    if (mime === 'font/woff2') return 'woff2'
+    if (mime === 'font/woff') return 'woff'
+    if (mime === 'font/collection') return 'collection'
+  }
   const ext = (src.split('?')[0] ?? '').split('.').pop()?.toLowerCase()
   if (ext === 'ttf') return 'truetype'
   if (ext === 'otf') return 'opentype'
@@ -38,6 +51,8 @@ function fontMime(src: string): string {
 }
 
 async function fetchFontDataUri(src: string): Promise<string> {
+  // 内置字体已是 data URI（构建期内联），无需再 fetch / 重新 base64
+  if (src.startsWith('data:')) return src
   const res = await fetch(src)
   if (!res.ok) throw new Error(`字体加载失败 ${src}: ${res.status}`)
   const buf = await res.arrayBuffer()
@@ -54,7 +69,7 @@ function buildFontFaceCss(defs: FontFaceDef[], dataUris: string[]): string {
   return defs
     .map(
       (d, i) =>
-        `@font-face{font-family:"${d.family}";src:url(${dataUris[i]}) format("${fontFormat(
+        `@font-face{font-family:"${d.family}";src:url("${dataUris[i]}") format("${fontFormat(
           d.src,
         )}");font-weight:${d.weight ?? 'normal'};font-style:${d.style ?? 'normal'};}`,
     )

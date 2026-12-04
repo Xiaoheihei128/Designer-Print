@@ -36,6 +36,15 @@ import {
 } from '@op/design/utils/data-import'
 import { useUiStore } from './ui'
 import {
+  clipboardHasItems,
+  clipboardPayload,
+  cloneControlTree,
+  isSameSourceDocument,
+  setControlClipboard,
+  snapshotControl,
+  type ControlClipboardItem,
+} from '@op/design/utils/control-clipboard'
+import {
   syncTableHeight,
   patchCell,
   ensureCells,
@@ -86,6 +95,13 @@ export const useDesignerStore = defineStore('designer', () => {
    */
   const matchRules = ref<MatchRule[]>([])
 
+  /**
+   * 模板类型（后端 PrintTemplate.Category，随模板持久化）。
+   * 编辑入口：顶栏「类型」按钮 / TemplateModal 的「类型」按钮。
+   * 「复制模板」时随 create 一起写入新记录（副本继承类型）。
+   */
+  const category = ref('')
+
   /** 手动分页下限：物理页数至少为 N（0 = 完全由内容推导；随模板持久化） */
   const minPages = ref(0)
   /** 当前有效物理页数（由画布推导后同步，右侧页面面板展示/导航用） */
@@ -108,6 +124,11 @@ export const useDesignerStore = defineStore('designer', () => {
   const repository = shallowRef<TemplateRepository>(createLocalRepository())
   /** 当前模板在仓库中的 id（未保存过 = null） */
   const currentTemplateId = ref<string | null>(null)
+  /**
+   * 当前文档实例标识（非持久化）：loadTemplate / newBlankTemplate 时重新生成。
+   * 控件剪贴板用它判断「是不是在同一个模板里粘贴」（同模板 +10mm，跨模板保持原坐标）。
+   */
+  const docKey = ref(genId('doc'))
   /** 持久化模式：local=本地存储 / cloud=云端（顶栏徽标 + 保存提示用） */
   const backendMode = ref<'local' | 'cloud'>('local')
   /** 画布网格配置（运行时视图状态，辅助设计，不持久化） */
@@ -534,6 +555,12 @@ export const useDesignerStore = defineStore('designer', () => {
    * - 不创建任何 TableControl;不写 history;画布保持原样
    * - activeSourceId 切到本次导入的 sourceId(独立时间戳,不会与上次冲突)
    *
+   * 【2026-11-16】第三种合法形态:纯标量根对象 `{a:1,b:'x'}`(无明细行、无表头对象)。
+   *   此时 columnBinding = { tableId:'__root__', pathPrefix:'' },列 key 是裸字段名,
+   *   与 introspect-json 的 __root__ 表(path 也是裸键名)逐字对齐,渲染侧直接
+   *   `{{a}}` / `{{b}}` 取值。⚠ header/root 模式下调用方**必须**透传 columnBinding
+   *   (来自 parseDataFile),省略会退回下面 'ReportItems[].' 默认值,改名静默失效。
+   *
    * 设计意图:数据与模板彻底解耦,模板复用更灵活;代价是用户必须主动把字段拖到模板/表格。
    * 旧 __embedded__ 内嵌表格入口(自动建表)已删除,见 git 历史 commit。
    *
@@ -551,9 +578,10 @@ export const useDesignerStore = defineStore('designer', () => {
     const records = payload.records
     // ★ 2026-10-21:rows 为空不再等于「没东西可导入」。
     //   {Header:{...}} 这种单实体单据(秤具标识卡)本来就没有明细行,判据必须是
-    //   「rows 空 且 envelope 里也没有可内省的字段」。后者才是真的删光了。
+    //   「rows 空 且 envelope 里也没有可绑定的字段」。后者才是真的删光了。
+    // ★ 2026-11-16:纯标量根对象 {a:1,b:'x'} 同样放行(hasEnvelopeContent 认可标量)。
     if (records.length === 0 && !hasEnvelopeContent(payload.envelope)) {
-      throw new Error('没有可导入的数据行(可能全部被删除),且信封里也没有可内省的字段')
+      throw new Error('没有可导入的数据行(可能全部被删除),且信封里也没有任何可绑定的字段')
     }
     if (!payload.envelope || typeof payload.envelope !== 'object') {
       throw new Error('envelope 缺失,无法推导字段目录')
@@ -1011,6 +1039,216 @@ export const useDesignerStore = defineStore('designer', () => {
     designer.value?.setActiveControl(id)
   }
 
+  /* --------------------------- 控件复制 / 粘贴 --------------------------- */
+
+  /** 一次插入动作的成品控件（已换新 id、已确定目标区域） */
+  interface PlannedInsertion {
+    control: AnyControl
+    zoneHostId?: string
+  }
+
+  interface CopySelectionResult {
+    ok: boolean
+    count: number
+    skipped: number
+  }
+
+  interface PasteControlsResult {
+    ok: boolean
+    count: number
+    skipped: number
+    fallbackToBody: number
+    sourceName: string | null
+  }
+
+  /** 把控件树（含标签网格 children）的全部 id 标记为「已在本次选中里处理」，避免重复计数 */
+  function consumeTreeIds(control: AnyControl, consumed: Set<string>): void {
+    consumed.add(control.id)
+    if (control.type === 'labelgrid') {
+      for (const child of (control as LabelGridControl).children ?? []) {
+        consumeTreeIds(child, consumed)
+      }
+    }
+  }
+
+  /**
+   * 收集当前选中的可复制控件（按文档顺序，保证粘贴后的 z-order 与复制前一致）。
+   *
+   * - body 顶层控件：整棵复制（标签网格 children 已在快照里）；
+   * - 页眉 / 页脚子控件：记录 zoneType，粘贴时找目标模板同类型色带；
+   * - zone 本体、标签网格卡片内的单个子控件：不支持，计入 skipped。
+   */
+  function collectClipboardItems(): { items: ControlClipboardItem[]; skipped: number } {
+    const selected = new Set(selectedIds.value)
+    const consumed = new Set<string>()
+    const items: ControlClipboardItem[] = []
+    let skipped = 0
+
+    for (const c of controls.value) {
+      if (selected.has(c.id)) {
+        items.push({ control: snapshotControl(c) })
+        consumeTreeIds(c, consumed)
+        continue
+      }
+      if (c.type !== 'labelgrid') continue
+      for (const child of (c as LabelGridControl).children ?? []) {
+        if (!selected.has(child.id)) continue
+        consumeTreeIds(child, consumed)
+        skipped++
+      }
+    }
+
+    for (const z of zones.value) {
+      if (selected.has(z.id)) {
+        consumed.add(z.id)
+        skipped++
+        continue
+      }
+      for (const child of z.children) {
+        if (!selected.has(child.id)) continue
+        items.push({ control: snapshotControl(child), zoneType: z.zone })
+        consumeTreeIds(child, consumed)
+      }
+    }
+
+    // 选中了但已经不存在（或不属于任何可复制区域）的残留 id
+    for (const id of selected) {
+      if (!consumed.has(id)) skipped++
+    }
+    return { items, skipped }
+  }
+
+  /**
+   * 复制当前选中控件到模块级剪贴板。不标脏、不进撤销栈 —— 复制本身不修改文档。
+   * 没有可复制项时保留旧剪贴板（避免一次误选把用户刚复制的内容清空）。
+   */
+  function copySelection(): CopySelectionResult {
+    const { items, skipped } = collectClipboardItems()
+    if (items.length === 0) return { ok: false, count: 0, skipped }
+    setControlClipboard({
+      version: 1,
+      at: Date.now(),
+      source: {
+        templateId: currentTemplateId.value,
+        templateName: templateName.value,
+        docKey: docKey.value,
+      },
+      items,
+    })
+    return { ok: true, count: items.length, skipped }
+  }
+
+  /**
+   * 插入一个成品控件（store 模型 + 画布 + 撤销栈各一步）。
+   * zoneHostId 不存在时降级到 body（例如目标模板没有页眉 / 页脚色带）。
+   */
+  function insertPrebuiltControl(control: AnyControl, zoneHostId?: string): void {
+    if (control.type === 'zone') return
+    const host = zoneHostId ? zones.value.find((z) => z.id === zoneHostId) : undefined
+    if (host) {
+      host.children.push(control)
+      designer.value?.addControl(control, { select: false, zoneHostId: host.id })
+    } else {
+      controls.value.push(control)
+      designer.value?.addControl(control, { select: false })
+    }
+
+    const id = control.id
+    const history = useHistoryStore()
+    history.push({
+      undo: () => removeControl(id),
+      redo: () => {
+        if (findControl(id)) return
+        const stillHost = host ? zones.value.find((z) => z.id === host.id) : undefined
+        if (stillHost) stillHost.children.push(control)
+        else controls.value.push(control)
+        designer.value?.addControl(
+          control,
+          stillHost ? { select: false, zoneHostId: stillHost.id } : { select: false },
+        )
+      },
+      description: `粘贴 ${control.type}`,
+    })
+    dirty.value = true
+  }
+
+  /**
+   * 批量插入并合并为一步撤销；完成后选中第一个新控件。
+   * 必须在 beginBatch / endBatch 之间调用 insertPrebuiltControl，否则一次粘贴会拆成 N 步历史。
+   */
+  function insertPlanned(planned: PlannedInsertion[], description: string): void {
+    if (planned.length === 0) return
+    const history = useHistoryStore()
+    history.beginBatch()
+    try {
+      for (const p of planned) insertPrebuiltControl(p.control, p.zoneHostId)
+    } finally {
+      history.endBatch(description)
+    }
+    selectControl(planned[0]!.control.id)
+  }
+
+  /** 粘贴剪贴板内容：同模板 +10mm、跨模板保持原坐标；zone 子控件找不到宿主则落到 body */
+  function pasteControls(): PasteControlsResult {
+    const payload = clipboardPayload.value
+    if (!payload || payload.items.length === 0) {
+      return { ok: false, count: 0, skipped: 0, fallbackToBody: 0, sourceName: null }
+    }
+    const sameDoc = isSameSourceDocument(payload.source, {
+      docKey: docKey.value,
+      templateId: currentTemplateId.value,
+    })
+    let fallbackToBody = 0
+    const planned: PlannedInsertion[] = payload.items.map((item) => {
+      const control = cloneControlTree(item.control)
+      if (sameDoc) {
+        control.left = (control.left ?? 0) + 10
+        control.top = (control.top ?? 0) + 10
+      }
+      let zoneHostId: string | undefined
+      if (item.zoneType) {
+        const host = zones.value.find((z) => z.zone === item.zoneType)
+        if (host) zoneHostId = host.id
+        else fallbackToBody++
+      }
+      return { control, zoneHostId }
+    })
+    insertPlanned(planned, `粘贴 ${planned.length} 个控件`)
+    return {
+      ok: true,
+      count: planned.length,
+      skipped: 0,
+      fallbackToBody,
+      sourceName: payload.source.templateName,
+    }
+  }
+
+  /**
+   * 再制（Ctrl+D）：不经过剪贴板，直接克隆当前选中并偏移 10mm。
+   * 与粘贴共用插入 / 历史链路，因此可撤销、会标脏（旧实现两者都缺）。
+   */
+  function duplicateSelection(): CopySelectionResult {
+    const { items, skipped } = collectClipboardItems()
+    if (items.length === 0) return { ok: false, count: 0, skipped }
+    const planned: PlannedInsertion[] = items.map((item) => {
+      const control = cloneControlTree(item.control)
+      control.left = (control.left ?? 0) + 10
+      control.top = (control.top ?? 0) + 10
+      const zoneHostId = item.zoneType
+        ? zones.value.find((z) => z.zone === item.zoneType)?.id
+        : undefined
+      return { control, zoneHostId }
+    })
+    insertPlanned(planned, `再制 ${planned.length} 个控件`)
+    return { ok: true, count: planned.length, skipped }
+  }
+
+  const canPaste = computed(() => clipboardHasItems())
+  const clipboardItemCount = computed(() => clipboardPayload.value?.items.length ?? 0)
+  const clipboardSourceName = computed(
+    () => clipboardPayload.value?.source.templateName ?? null,
+  )
+
   /* ----------------------------- 保存/加载 ----------------------------- */
 
   /** 从画布序列化出完整 template.json（协议结构） */
@@ -1159,6 +1397,8 @@ export const useDesignerStore = defineStore('designer', () => {
   /** 新建空白模板：清空画布与模型，currentTemplateId 归零（保存时走 create） */
   function newBlankTemplate(): void {
     closeCellEditor()
+    closePendingBind()
+    docKey.value = genId('doc')
     currentTemplateId.value = null
     templateName.value = '未命名模板'
     pageSetup.value = { ...DEFAULT_PAGE }
@@ -1170,6 +1410,7 @@ export const useDesignerStore = defineStore('designer', () => {
     pageCount.value = 1
     activePage.value = 0
     matchRules.value = []
+    category.value = ''
     designer.value?.clearControls()
     designer.value?.setGridVisible(false)
     designer.value?.setGridSize(DEFAULT_GRID.sizeMm)
@@ -1221,11 +1462,16 @@ export const useDesignerStore = defineStore('designer', () => {
       if (!templateName.value.trim()) templateName.value = '未命名模板'
       const template = buildTemplate()
       assertTemplate(template)
+      // 类型为空时不发该字段：UMC PUT 整行覆盖语义下空 Category 会被后端忽略（保留原值），
+      // 本地仓库则避免把已有 category 覆盖成 undefined。非空时随保存一起写回/写入副本。
+      const cat = category.value.trim()
+      const categoryPatch = cat ? { category: cat } : {}
       if (currentTemplateId.value) {
         await repository.value.update(currentTemplateId.value, {
           name: templateName.value,
           data: template,
           matchRules: matchRules.value.map((r) => ({ ...r })),
+          ...categoryPatch,
         })
       } else {
         const record = await repository.value.create({
@@ -1234,6 +1480,7 @@ export const useDesignerStore = defineStore('designer', () => {
           deletable: true,
           data: template,
           matchRules: matchRules.value.map((r) => ({ ...r })),
+          ...categoryPatch,
         })
         currentTemplateId.value = record.id
       }
@@ -1246,15 +1493,19 @@ export const useDesignerStore = defineStore('designer', () => {
 
   /** 加载模板到画布（启动恢复 / 打开模板共用） */
   function loadTemplate(record: {
-    id: string
+    id: string | null
     name: string
     data: TemplateData<AnyControl>
     matchRules?: MatchRule[]
+    category?: string
   }): void {
     const d = designer.value
     if (!d) return
     assertTemplate(record.data)
     closeCellEditor()
+    // 待绑态指向的是旧表格单元格，切模板后该控件已销毁
+    closePendingBind()
+    docKey.value = genId('doc')
     const doc = record.data.document
 
     currentTemplateId.value = record.id
@@ -1265,6 +1516,8 @@ export const useDesignerStore = defineStore('designer', () => {
       record.data.matchRules ??
       []
     ).map((r) => ({ ...r }))
+    // 模板类型（Category）：随记录加载；未设置 = ''
+    category.value = record.category ?? ''
     // 保留默认背景/水印，旧模板缺字段时自动回退
     pageSetup.value = {
       ...DEFAULT_PAGE,
@@ -1344,6 +1597,22 @@ export const useDesignerStore = defineStore('designer', () => {
     selectedIds.value = []
     useHistoryStore().clear()
   }
+
+  /**
+   * 载入外部导入的模板文件：视为「尚未入库的新模板」。
+   *
+   * ★ 不能给 currentTemplateId 塞假 id（原实现用 `import-${Date.now()}`）：
+   *   saveTemplate 只要看到非空 id 就走 repository.update(假 id) ——
+   *   本地仓库抛「模板不存在」，UMC 则 PUT 一个不存在的模板 ——
+   *   导入的模板永远存不进 localStorage / 数据库。
+   * 这里 id 置空 + 标脏：保存时走 create（本地写 localStorage，云模式 POST 入库）。
+   */
+  function loadImportedTemplate(name: string, data: TemplateData<AnyControl>): void {
+    loadTemplate({ id: null, name, data })
+    dirty.value = true
+    lastSavedAt.value = null
+  }
+
   async function restoreLastTemplate(): Promise<boolean> {
     try {
       const list = await repository.value.list()
@@ -1395,12 +1664,18 @@ export const useDesignerStore = defineStore('designer', () => {
     pageCount,
     activePage,
     matchRules,
+    category,
     /**
      * 替换整组匹配规则（TemplateModal 的"规则"对话框保存时调用）。
      * 自动标 dirty 让顶栏变 "未保存",与控件编辑同等待遇。
      */
     setMatchRules(rules: MatchRule[]): void {
       matchRules.value = rules.map((r) => ({ ...r }))
+      dirty.value = true
+    },
+    /** 设置模板类型（顶栏「类型」入口），标 dirty，保存模板时写回 */
+    setCategory(value: string): void {
+      category.value = value.trim()
       dirty.value = true
     },
     setMinPages,
@@ -1438,6 +1713,12 @@ export const useDesignerStore = defineStore('designer', () => {
     removeControl,
     moveControl,
     selectControl,
+    copySelection,
+    pasteControls,
+    duplicateSelection,
+    canPaste,
+    clipboardItemCount,
+    clipboardSourceName,
     buildTemplate,
     markSaved,
     currentTemplateId,
@@ -1447,6 +1728,7 @@ export const useDesignerStore = defineStore('designer', () => {
     saveTemplateAs,
     saveTemplate,
     loadTemplate,
+    loadImportedTemplate,
     restoreLastTemplate,
     applyPageDecoration,
     setZoom,
@@ -1663,7 +1945,7 @@ export function createDefaultControl(
           // ★ appendixHeader 旧字段映射到 appendixTitle.text(每页重复渲染)
           appendixTitle: init.appendixHeader ? { text: init.appendixHeader } : undefined,
           titleRepeat: true,
-          name: '附录图片墙',
+          name: '附录图片',
         }
       }
 

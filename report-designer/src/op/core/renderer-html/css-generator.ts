@@ -143,6 +143,15 @@ ${s}.op-table th {
   vertical-align: middle;
 }
 
+/* ★ textOverflow='clip'：单元格内容固定高度裁切容器（超出行高的部分隐藏，不撑行） */
+${s}.op-cell-clip {
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+
 /* 垂直对齐：vertical-align 不可继承，只能按表加类下发到每个 td */
 ${s}.op-table.va-top td { vertical-align: top; }
 ${s}.op-table.va-middle td { vertical-align: middle; }
@@ -159,12 +168,10 @@ ${s}.op-table tr.is-static td { /* 占位：保持类名与设计期对齐，避
 /* 补空白行（P0-2 按纸张填满）：无内容、无背景，但保留上下边框横线，
    让补空行视觉上"是表格的一行"（供手写 / 签字栏留白用）。
    ★ 不覆盖 padding（用默认内边距）：padding:0 + overflow:hidden + 空内容
-   的组合在某些浏览器里会导致 cell 内容区塌陷，:last-child 上的 border-right
-   渲染失败（实测 5 列表格补空行最右列右侧边线缺失）。
-   ★ 显式补 border-right：高优先级兜底，万一 :last-child 规则因空白 td
-   渲染异常没命中，blank 行视觉仍是完整的"表格一列"。 */
+   的组合在某些浏览器里会导致 cell 内容区塌陷，右边框渲染失败。
+   ★ 显式补 border-right：高优先级兜底，blank 行视觉仍是完整的"表格一列"。 */
 ${s}.op-table tr.is-blank td { background: transparent; }
-${s}.op-table.b-all tr.is-blank td:last-child { border-right: 0.2mm solid var(--op-table-border); }
+${s}.op-table.b-all tr.is-blank td.is-edge-right { border-right: 0.2mm solid var(--op-table-border); }
 
 /* ---------- 表格样式预设（Excel 式快速切换；class 由渲染端挂在 table 元素上） ---------- */
 /* 默认（none）：仅表头加粗，无任何背景色（含标题行）。无需规则，class 仅作占位。 */
@@ -204,13 +211,19 @@ ${s}.op-table.ts-timetable tr.is-header td { background: ${TABLE_HEADER_BG}; }
 /* 边框模式：每格画上/左边框，末行补下、末列补右 → 外框落在盒内、不被裁切 */
 ${s}.op-table.b-all td { border-top: 0.2mm solid var(--op-table-border); border-left: 0.2mm solid var(--op-table-border); }
 ${s}.op-table.b-all tr:last-child td { border-bottom: 0.2mm solid var(--op-table-border); }
-${s}.op-table.b-all td:last-child { border-right: 0.2mm solid var(--op-table-border); }
-/* Bug11 修复：vMerge 锚点（rowspan>1）不在末行，但其视觉下沿落在末行底边。
-   tr:last-child td 不命中锚点 → 末行 vMerge 列无下边框。补一条专属规则 */
-${s}.op-table.b-all td[rowspan] { border-bottom: 0.2mm solid var(--op-table-border); }
+/* ★ 右边框用 is-edge-right（真正压到表格右边缘的格），不能用 DOM 末格选择器：
+   右侧列被 rowspan 覆盖时，被覆盖行的末格落在表格内部，给它画 border-right
+   会与合并锚点的 border-left 贴成 0.4mm 粗线（用户反馈）。 */
+${s}.op-table.b-all td.is-edge-right { border-right: 0.2mm solid var(--op-table-border); }
+/* Bug11 修复：合并锚点（rowspan>1）不在末行，但其视觉下沿落在末行底边。
+   tr:last-child td 不命中锚点 → 末行 vMerge 列无下边框。
+   ★ 只在"合并组延伸到表格末行"时输出 is-rowspan-end —— 若合并组在表中间结束，
+   下一行同列 td 的 border-top 已经画出该横线，锚点再补 border-bottom 会与它
+   贴成 0.4mm 双线（用户反馈的"合并处粗黑边"）。 */
+${s}.op-table.b-all td.is-rowspan-end { border-bottom: 0.2mm solid var(--op-table-border); }
 ${s}.op-table.b-horizontal td { border-top: 0.2mm solid var(--op-table-border); }
 ${s}.op-table.b-horizontal tr:last-child td { border-bottom: 0.2mm solid var(--op-table-border); }
-${s}.op-table.b-horizontal td[rowspan] { border-bottom: 0.2mm solid var(--op-table-border); }
+${s}.op-table.b-horizontal td.is-rowspan-end { border-bottom: 0.2mm solid var(--op-table-border); }
 ${s}.op-table.b-outline { border: 0.2mm solid var(--op-table-border); }
 ${s}.op-table.b-none td { border: 0; }
 /* 三线表：顶线 + 表头底线 + 底线，无内部横线、无竖线（建模报告 / 财务报表常用） */
@@ -405,9 +418,9 @@ ${tableCss()}
 
 /* ------------------------------ 数学公式（KaTeX） ------------------------------ */
 /* 样式规则（不含 @font-face）：预览 + 导出栅格化共用，使公式布局正确。
-   字体由预览（KATEX_FONT_CSS 同源加载）/ 导出（embedFontsInSvg 转 data-URI）分别注入。 */
+   字体由预览（KATEX_FONT_CSS 内联 data URI）/ 导出（embedFontsInSvg 注入 data-URI）分别提供。 */
 ${KATEX_STYLE_CSS}
-${screen ? `\n/* KaTeX 字体（同源 /fonts/katex/，仅预览 iframe 可用） */\n${KATEX_FONT_CSS}\n` : ''}
+${screen ? `\n/* KaTeX 字体（构建期内联 data URI，仅预览 iframe 注入） */\n${KATEX_FONT_CSS}\n` : ''}
 /* ------------------------------ 打印覆盖 ------------------------------ */
 
 @page {

@@ -75,6 +75,7 @@ interface UMCListItemRaw {
   Id?: number | string
   TemplateId?: string
   Name?: string
+  Category?: string
   UpdatedAt?: string | null
   Permissions?: { Editable?: boolean; Deletable?: boolean }
 }
@@ -231,6 +232,7 @@ function mapSummary(r: UMCListItemRaw): TemplateSummary {
   return {
     id: pickId(r),
     name: r.name ?? r.Name ?? '',
+    category: r.category ?? r.Category ?? undefined,
     editable: r.permissions?.editable ?? r.Permissions?.Editable ?? true,
     deletable: r.permissions?.deletable ?? r.Permissions?.Deletable ?? true,
     updatedAt: r.updatedAt ?? r.UpdatedAt ?? undefined,
@@ -270,6 +272,7 @@ function mapRecord(r: UMCDetailRaw): TemplateRecord {
   return {
     id: pickId(r),
     name: r.name ?? r.Name ?? '',
+    category: r.category ?? r.Category ?? undefined,
     editable: r.permissions?.editable ?? r.Permissions?.Editable ?? true,
     deletable: r.permissions?.deletable ?? r.Permissions?.Deletable ?? true,
     updatedAt: r.updatedAt ?? r.UpdatedAt ?? undefined,
@@ -302,12 +305,14 @@ export function createUMCRepository(opts: UMCRepositoryOptions): TemplateReposit
       // 2026-10-08 fix B2:Body 必须带 VersionNo=1,否则 DB DEFAULT 触发,但 EF 实体缺字段
       // 也会失败;显式带上更稳。Visibility/IsActive 走默认(后端 DTO 默认值)。
       // 2026-10-09:MatchRules 走独立列(JSON 字符串),与 Content 平级
-      const body = {
+      const body: Record<string, unknown> = {
         Name: record.name,
         Content: JSON.stringify(record.data),
         VersionNo: 1,
         MatchRules: JSON.stringify(record.data?.matchRules ?? record.matchRules ?? []),
       }
+      // 模板类型 = 后端 PrintTemplate.Category；空值不发（后端 DTO 默认 null）
+      if (record.category) body.Category = record.category.trim()
       const env = await request<UMCDetailEnvelope>(opts, BASE, {
         method: 'POST',
         body: JSON.stringify(body),
@@ -326,6 +331,10 @@ export function createUMCRepository(opts: UMCRepositoryOptions): TemplateReposit
         const rules = record.matchRules ?? record.data?.matchRules ?? []
         body.MatchRules = JSON.stringify(rules)
       }
+      // 模板类型 = 后端 PrintTemplate.Category。
+      // ★ 注意 UMC PUT 是整行覆盖语义：只发 Category 会把 Content 写成 "{}"、MatchRules 清空。
+      //   调用方做「仅改类型」时请同时带上 data + matchRules（见 TemplateModal.saveCategory）。
+      if (record.category !== undefined) body.Category = record.category
       const env = await request<UMCDetailEnvelope>(opts, `${BASE}/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: JSON.stringify(body),

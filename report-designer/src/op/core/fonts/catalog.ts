@@ -1,17 +1,21 @@
 /**
  * 字体注册中心（《设计方案》§11.6 @open-print/fonts registry）
  *
- * 内置字体清单：font-family 名 → 字体文件（public/fonts/ 同源静态资源，零网络铁律）。
+ * 内置字体清单：font-family 名 → 字体文件（构建期以 data URI 内联，零网络铁律）。
  * 命名与 `参考资料/fonts/fonts.txt` 一致：
  * - HedvigLettersSans-Regular.woff2 → Hedvig Letters Sans
  * - LiberationSerif-{Regular,Bold,Italic}.woff2 → Liberation Serif（一个族，三种字重/字形）
  * - SourceHanSansCN-Normal.woff2 → 思源黑体
  * - SourceHanSerifCN-Regular.ttf → 思源宋体
  * - ChillKai.woff2 → 寒蝉正楷体
+ *
+ * 字体二进制在 `./files/`，由 `assets.ts` 以 `?inline` 导入成 data URI，
+ * 宿主项目无需再复制 public/fonts，部署在任意子路径也有效。
  */
+import { FONT_ASSETS } from './assets'
 
 export interface FontFaceEntry {
-  /** 同源字体文件 URL（相对 public 根；浏览器/位图栅格化用，woff2 优先） */
+  /** 字体资源（内置为 data URI；自定义字体仍可传同源 URL） */
   src: string
   weight?: number
   style?: 'normal' | 'italic'
@@ -46,37 +50,37 @@ export const FONT_CATALOG: FontFamilyDef[] = [
     // 这两个英文名其实是同一字体的不同发行版命名，CSS 引用都被同一 woff2 服务。
     aliases: ['Source Han Sans CN', 'Source Han Sans SC'],
     order: 1,
-    faces: [{ src: '/fonts/SourceHanSansCN-Normal.woff2', weight: 400 }],
+    faces: [{ src: FONT_ASSETS.sourceHanSans, weight: 400 }],
   },
   {
     family: '思源宋体',
     label: '思源宋体',
     aliases: ['Source Han Serif CN'],
     order: 2,
-    faces: [{ src: '/fonts/SourceHanSerifCN-Regular.ttf', weight: 400 }],
+    faces: [{ src: FONT_ASSETS.sourceHanSerif, weight: 400 }],
   },
   {
     family: '寒蝉正楷体',
     label: '寒蝉正楷体',
     // 寒蝉无标准英文别名,留空
     order: 3,
-    faces: [{ src: '/fonts/ChillKai.woff2', weight: 400 }],
+    faces: [{ src: FONT_ASSETS.chillKai, weight: 400 }],
   },
   {
     family: 'Liberation Serif',
     label: 'Liberation Serif',
     order: 4,
     faces: [
-      { src: '/fonts/LiberationSerif-Regular.woff2', weight: 400 },
-      { src: '/fonts/LiberationSerif-Bold.woff2', weight: 700 },
-      { src: '/fonts/LiberationSerif-Italic.woff2', weight: 400, style: 'italic' },
+      { src: FONT_ASSETS.liberationSerifRegular, weight: 400 },
+      { src: FONT_ASSETS.liberationSerifBold, weight: 700 },
+      { src: FONT_ASSETS.liberationSerifItalic, weight: 400, style: 'italic' },
     ],
   },
   {
     family: 'Hedvig Letters Sans',
     label: 'Hedvig Letters Sans',
     order: 5,
-    faces: [{ src: '/fonts/HedvigLettersSans-Regular.woff2', weight: 400 }],
+    faces: [{ src: FONT_ASSETS.hedvigLettersSans, weight: 400 }],
   },
 ]
 
@@ -87,8 +91,8 @@ export function findFontFamily(family: string | undefined): FontFamilyDef | unde
   return FONT_CATALOG.find((f) => f.family === name)
 }
 
-/** 字体文件相对 public 根 → 绝对 URL（预览 iframe 注入用；浏览器环境） */
+/** 解析字体资源为绝对 URL（data URI 原样返回；自定义同源路径转绝对 URL，供预览 iframe 注入用） */
 export function fontUrl(src: string): string {
-  if (typeof window === 'undefined') return src
+  if (typeof window === 'undefined' || src.startsWith('data:')) return src
   return new URL(src, window.location.origin).href
 }

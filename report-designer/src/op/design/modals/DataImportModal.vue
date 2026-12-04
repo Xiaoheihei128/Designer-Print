@@ -50,10 +50,18 @@ const previewRows = computed<Array<{ index: number; cells: string[] }>>(() => {
 /** 本文件是否「只有表头字段、没有明细行」（单实体单据，如秤具标识卡） */
 const headerOnly = computed(() => parsed.value?.detailKey === null)
 
+/** 无明细行且字段挂在根记录上（columnBinding 前缀为空）—— 纯标量根对象 */
+const rootMode = computed(
+  () => parsed.value?.detailKey === null && parsed.value?.columnBinding.pathPrefix === '',
+)
+
 const stats = computed(() => {
   if (!parsed.value) return ''
   if (headerOnly.value) {
     // 别报「0 行」—— 那会让用户以为文件是空的。直说没有明细行、字段挂在哪个命名空间下。
+    if (rootMode.value) {
+      return `无明细行 · ${columns.value.length} 个字段（挂在根对象上，直接用字段名绑定）`
+    }
     const prefix = parsed.value.columnBinding.pathPrefix
     return `无明细行 · ${columns.value.length} 个表头字段（字段路径前缀 ${prefix}）`
   }
@@ -113,8 +121,9 @@ function setAllRows(keep: boolean): void {
 function confirmImport(): void {
   if (!parsed.value) return
   const cols = columns.value
+  error.value = ''
   if (cols.length === 0) {
-    message.error(headerOnly.value ? '至少保留一个表头字段' : '至少保留一列')
+    message.error(rootMode.value ? '至少保留一个字段' : headerOnly.value ? '至少保留一个表头字段' : '至少保留一列')
     return
   }
   const records = parsed.value.rows
@@ -131,20 +140,30 @@ function confirmImport(): void {
     message.error('保留 0 行,无法导入')
     return
   }
-  const { fieldCount } = store.importAsFieldSource({
-    columns: cols.map((c) => ({ key: c.key, title: c.title })),
-    records,
-    envelope: parsed.value.envelope,
-    sourceName: sourceName.value,
-    // ★ 2026-10-21:必须透传,否则 store 里拿不到真实前缀,列改名会静默失效
-    columnBinding: parsed.value.columnBinding,
-  })
-  message.success(
-    headerOnly.value
-      ? `已导入 ${fieldCount} 个表头字段到字段树(无明细行),字段路径形如 ${parsed.value.columnBinding.pathPrefix}xxx`
-      : `已导入 ${records.length} 行到字段树(${fieldCount} 个字段),请从左侧数据源树拖字段到模板`,
-  )
-  close()
+  try {
+    const { fieldCount } = store.importAsFieldSource({
+      columns: cols.map((c) => ({ key: c.key, title: c.title })),
+      records,
+      envelope: parsed.value.envelope,
+      sourceName: sourceName.value,
+      // ★ 2026-10-21:必须透传,否则 store 里拿不到真实前缀,列改名会静默失效
+      columnBinding: parsed.value.columnBinding,
+    })
+    // ★ 先拼好文案再 close() —— close 会清空 parsed/sourceName,之后再读就是 undefined
+    const okText = headerOnly.value
+      ? rootMode.value
+        ? `已导入 ${fieldCount} 个字段到字段树(无明细行),直接用字段名绑定即可`
+        : `已导入 ${fieldCount} 个表头字段到字段树(无明细行),字段路径形如 ${parsed.value.columnBinding.pathPrefix}xxx`
+      : `已导入 ${records.length} 行到字段树(${fieldCount} 个字段),请从左侧数据源树拖字段到模板`
+    close()
+    message.success(okText)
+  } catch (err) {
+    // 以前这里没有 try/catch:store 抛错时弹窗既不关也不提示,用户只看到「点了没反应」。
+    // 现在错误既进 toast 也留在弹窗内(预览区顶部红字),任何环境都能看到。
+    const text = err instanceof Error ? err.message : String(err)
+    error.value = `导入失败:${text}`
+    message.error(error.value)
+  }
 }
 
 function close(): void {
@@ -175,7 +194,8 @@ function close(): void {
           选择文件（CSV / JSON / Excel）
         </NButton>
         <NText depth="3" class="text-12px">
-          支持 .csv / .json / .xlsx / .xls，第一行作为列标题，表名取自文件名
+          支持 .csv / .json / .xlsx / .xls；CSV/Excel 第一行作为列标题；JSON 支持顶层数组、
+          {Header,ReportItems,Footer} 信封与纯字段根对象
         </NText>
         <NSpin v-if="loading" />
         <NText v-if="error" type="error" class="text-12px">{{ error }}</NText>
@@ -200,13 +220,16 @@ function close(): void {
           <NButton size="small" tertiary @click="triggerFile">重新选择</NButton>
         </div>
 
+        <!-- 确认导入失败时留在这里(不只靠 3 秒 toast) -->
+        <NText v-if="error" type="error" class="text-12px">{{ error }}</NText>
+
         <!-- 数据预览：固定显示区，上下左右滚动；表头悬浮 × 直接删列 -->
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
             <NText depth="2" class="text-12px">
               {{
                 headerOnly
-                  ? '表头字段（悬浮 × 可删除该字段；标题可改名，改名会作为字段树里的显示名）'
+                  ? `${rootMode ? '根对象字段' : '表头字段'}（悬浮 × 可删除该字段；标题可改名，改名会作为字段树里的显示名）`
                   : `数据预览（表头悬浮显示 × 可删除该列；勾选行可删除；仅渲染前 ${PREVIEW_ROWS} 行，其余行仍会完整导入）`
               }}
             </NText>
@@ -255,7 +278,9 @@ function close(): void {
                   >
                     {{
                       headerOnly
-                        ? `本文件无明细行，以上 ${columns.length} 个字段全部来自表头，可直接拖到文本/图片/条码控件上`
+                        ? `本文件无明细行，以上 ${columns.length} 个字段${
+                            rootMode ? '挂在根对象上，' : '全部来自表头，'
+                          }可直接拖到文本/图片/条码控件上`
                         : '没有可显示的行（可能已全部删除）'
                     }}
                   </td>

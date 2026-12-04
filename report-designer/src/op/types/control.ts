@@ -215,7 +215,11 @@ export interface CellFormat {
   errorLevel?: 'L' | 'M' | 'Q' | 'H'
   /** barcode：bwip-js bcid（CODE128/EAN13/CODE39/UPC...），默认 code128 */
   bcid?: string
-  /** barcode：是否在码下方显示文本，默认 true */
+  /**
+   * 是否在码下方显示文本。
+   * - barcode：默认 true（bwip-js includetext）
+   * - qrcode：默认 false（下方附加一行居中文本；开启后自然高度 = 宽度 × 1.2）
+   */
   showText?: boolean
   /** image：object-fit 语义，默认 contain */
   fit?: 'contain' | 'cover' | 'fill' | 'none'
@@ -350,6 +354,15 @@ export interface TableCell {
    * 生成，跨行会跨越不同数据记录，语义不成立，故引擎对该行强制 rowSpan=1。
    */
   rowSpan?: number
+  /**
+   * ★ 长文本溢出策略（内容超出单元格可用高/宽时）：
+   * - 'wrap'（默认）：换行显示（多行撑高行；固定行高时由行高限制）
+   * - 'shrink'：自动缩小字号，把内容压进固定行高（仅固定行高模式有效）
+   * - 'clip'：换行显示但超出单元格部分裁掉（不撑高行）
+   *
+   * 未设置等同 'wrap'，老模板行为不变。
+   */
+  textOverflow?: 'wrap' | 'shrink' | 'clip'
 }
 
 /** 表格样式预设（Excel 式快速切换；渲染端把同名 class 挂在 <table> 上，CSS 见 css-generator.ts） */
@@ -571,6 +584,8 @@ export interface QrcodeControl extends ControlBase {
   expression?: string
   /** 纠错级别 L/M/Q/H */
   errorLevel?: 'L' | 'M' | 'Q' | 'H'
+  /** 是否在二维码下方显示文本（默认 false；与条码的数字开关语义一致） */
+  showText?: boolean
   /**
    * ★ PR-D:用户调尺寸 UI 持久化字段(QR 用 scaleFactor 倍率,详见 SegmentDisplayOpts.scaleFactor)
    * 顶层控件渲染入口(PrintQrcode.regenerate)在 PR-D 接入 display,有效尺寸 = 30mm × scaleFactor。

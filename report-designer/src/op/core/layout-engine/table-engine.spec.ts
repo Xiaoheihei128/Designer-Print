@@ -885,6 +885,397 @@ describe('rowSpan 纵向合并渲染', () => {
     // 每条数据行的首格不应带 rowSpan（避免跨记录合并）
     expect(model.rows.every((r) => r.cells[0]!.rowSpan === undefined)).toBe(true)
   })
+
+  it('布局网格 rowSpan：合并组高=各行高之和，内容超高不撑行（差额记 contentHeight）', () => {
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 6,
+      columns: [
+        { title: 'A', width: 50 },
+        { title: 'B', width: 50 },
+      ],
+      headerRows: 0,
+      designRows: 2,
+      rowHeights: [3, 3],
+      cells: [
+        [
+          { rowSpan: 2, text: '合并单元格内容很长需要换行显示' },
+          { text: '右1' },
+        ],
+        [
+          { text: '下左' },
+          { text: '下右' },
+        ],
+      ],
+      options: {},
+    } as unknown as TableControl
+
+    const model = buildTableModel({ control, ctx: { data: {} }, measurer, widthMm: 100, heightMm: 6 })
+    const anchor = model.rows[0]!.cells[0]!
+    expect(anchor.rowSpan).toBe(2)
+    const measured = measurer.measure(anchor.text, {
+      fontSize: anchor.fontSize ?? 9,
+      fontWeight: anchor.bold ? 'bold' : 'normal',
+      widthMm: 50 - 4,
+    })
+    const required = measured.heightMm + 2 * 1.2
+    // 用户语义：合并单元格不反向改变行高 —— 布局网格行高保持设计值
+    expect(model.rows.map((r) => r.height)).toEqual([3, 3])
+    // 内容仍高于合并组：超出部分的差额记到锚行 contentHeight（分页预算与 DOM 总高一致）
+    expect(model.rows[0]!.contentHeight).toBeGreaterThanOrEqual(3 + (required - 6) - 1e-6)
+    expect(model.rows[1]!.height).toBeGreaterThan(0)
+  })
+
+  it('固定行高 + rowSpan 内二维码：合并组高不变，svg 等比例 clamp 进组高', () => {
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 12,
+      columns: [
+        { title: 'A', width: 50 },
+        { title: 'B', width: 50 },
+      ],
+      headerRows: 0,
+      designRows: 4,
+      rowHeights: [3, 3, 3, 3],
+      cells: [
+        [
+          {
+            rowSpan: 3,
+            segments: [
+              {
+                kind: 'field',
+                path: 'barcode',
+                format: {
+                  kind: 'qrcode',
+                  errorLevel: 'M',
+                  display: { scaleFactor: 0.5, fitMode: 'auto' },
+                },
+              },
+            ],
+          },
+          { text: '右1' },
+        ],
+        [{ text: '下左2' }, { text: '右2' }],
+        [{ text: '下左3' }, { text: '右3' }],
+        [{ text: '下左4' }, { text: '右4' }],
+      ],
+      options: { rowHeightMode: 'fixed', rowHeight: 3 },
+    } as unknown as TableControl
+
+    const ctx = { data: { barcode: '20261ASD125_0041' } }
+    const svgLookup = (_i: number, path: string, value: string) =>
+      path === 'barcode' && value === '20261ASD125_0041'
+        ? '<svg viewBox="0 0 30 30"></svg>'
+        : undefined
+    const naturalDims = new Map<string, import('./code-runtime-fallback').NaturalCodeDims>([
+      ['barcode:20261ASD125_0041::M', { naturalWidthMm: 30, naturalHeightMm: 30, aspect: 1 }],
+    ])
+    const model = buildTableModel({
+      control,
+      ctx,
+      measurer,
+      widthMm: 100,
+      heightMm: 12,
+      svgLookup,
+      naturalDims,
+    })
+    // 用户复现模板：二维码 15mm > 合并组 9mm —— 行高必须保持设计值，不能被撑大
+    expect(model.rows.map((r) => r.height)).toEqual([3, 3, 3, 3])
+    const anchor = model.rows[0]!.cells[0]!
+    expect(anchor.rowSpan).toBe(3)
+    const svg = anchor.parts?.find((p) => p.kind === 'svg')
+    expect(svg?.kind === 'svg').toBe(true)
+    if (svg?.kind === 'svg') {
+      // 组高 9 − 上下 padding 2.4 = 6.6；clamp 保持正方形比例
+      expect(svg.meta?.clampedH).toBeCloseTo(6.6, 2)
+      expect(svg.meta?.clampedW).toBeCloseTo(6.6, 2)
+    }
+    expect(model.warnings.some((w) => w.code === 'ROWSPAN_TRUNCATED')).toBe(false)
+  })
+
+  it('rowSpan 跨行区（表头→正文）→ 收敛到表头剩余行并告警 ROWSPAN_TRUNCATED', () => {
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 9,
+      dataSource: 'items',
+      columns: [
+        { title: '名称', field: 'name', width: 50 },
+        { title: '数量', field: 'qty', width: 50 },
+      ],
+      headerRows: 1,
+      cells: [
+        // 表头锚点跨 2 行（跨进正文区）——数据表按行区分段归一化时应被收敛
+        [{ rowSpan: 2, text: '表头跨行' }, { text: '数量' }],
+        [{ field: 'name' }, { field: 'qty' }],
+      ],
+      options: { rowHeightMode: 'fixed', rowHeight: 3 },
+    } as unknown as TableControl
+
+    const ctx = { data: { items: [{ name: 'A', qty: 1 }] } }
+    const model = buildTableModel({ control, ctx, measurer, widthMm: 100, heightMm: 9 })
+    expect(model.headerRows[0]!.cells[0]!.rowSpan).toBeUndefined()
+    expect(model.warnings.some((w) => w.code === 'ROWSPAN_TRUNCATED')).toBe(true)
+  })
+
+  it('textOverflow="shrink"：固定行高下按「单行放下」自动缩小字号（不折行）', () => {
+    // 18 个 CJK ≈ 57mm @9pt > 可用宽 36mm → 9pt 会折成 2 行；shrink 需缩小到能单行的字号
+    const text = '供：某某某某某某某某某某某某某某某某'
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 40,
+      height: 7,
+      columns: [{ title: 'A', width: 40 }],
+      headerRows: 0,
+      designRows: 1,
+      rowHeights: [7],
+      cells: [[{ text, textOverflow: 'shrink' }]],
+      options: { rowHeightMode: 'fixed', rowHeight: 7 },
+    } as unknown as TableControl
+
+    const model = buildTableModel({ control, ctx: { data: {} }, measurer, widthMm: 40, heightMm: 7 })
+    expect(model.rows[0]!.height).toBe(7)
+    const cell = model.rows[0]!.cells[0]!
+    expect(cell.fontSize).toBeDefined()
+    expect(cell.fontSize!).toBeLessThan(9)
+    // 选出的字号必须在单元格可用宽内单行放下（没有任何自动折行）
+    const m = measurer.measure(text, { fontSize: cell.fontSize!, widthMm: 40 - 2 * 2 })
+    expect(m.lines).toBe(1)
+    // 内容高按单行记账：不能按折行高把 7mm 行虚增
+    expect(model.rows[0]!.contentHeight!).toBeLessThanOrEqual(7 + 1e-6)
+  })
+
+  it('textOverflow="shrink"：基础字号就能单行放下时不改字号', () => {
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 40,
+      height: 7,
+      columns: [{ title: 'A', width: 40 }],
+      headerRows: 0,
+      designRows: 1,
+      rowHeights: [7],
+      cells: [[{ text: '短文本', textOverflow: 'shrink' }]],
+      options: { rowHeightMode: 'fixed', rowHeight: 7 },
+    } as unknown as TableControl
+
+    const model = buildTableModel({ control, ctx: { data: {} }, measurer, widthMm: 40, heightMm: 7 })
+    expect(model.rows[0]!.cells[0]!.fontSize).toBeUndefined()
+    expect(model.rows[0]!.contentHeight!).toBeLessThanOrEqual(7 + 1e-6)
+  })
+
+  it('textOverflow="shrink"：2pt 仍放不下 → 锁 2pt，内容高仍按单行记账', () => {
+    const text = '很'.repeat(200)
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 20,
+      height: 7,
+      columns: [{ title: 'A', width: 20 }],
+      headerRows: 0,
+      designRows: 1,
+      rowHeights: [7],
+      cells: [[{ text, textOverflow: 'shrink' }]],
+      options: { rowHeightMode: 'fixed', rowHeight: 7 },
+    } as unknown as TableControl
+
+    const model = buildTableModel({ control, ctx: { data: {} }, measurer, widthMm: 20, heightMm: 7 })
+    const cell = model.rows[0]!.cells[0]!
+    expect(cell.fontSize).toBe(2)
+    // 渲染端白空格:pre + overflow:hidden → 超出部分水平裁切，不折行、不撑高
+    expect(model.rows[0]!.contentHeight!).toBeLessThanOrEqual(7 + 1e-6)
+  })
+
+  it('textOverflow="shrink" 仅固定行高生效：auto 模式仍按折行计高、不改字号', () => {
+    const text = '供：某某某某某某某某某某某某某某某某'
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 40,
+      height: 7,
+      columns: [{ title: 'A', width: 40 }],
+      headerRows: 0,
+      designRows: 1,
+      rowHeights: [7],
+      cells: [[{ text, textOverflow: 'shrink' }]],
+      options: { rowHeightMode: 'auto' },
+    } as unknown as TableControl
+
+    const model = buildTableModel({ control, ctx: { data: {} }, measurer, widthMm: 40, heightMm: 7 })
+    expect(model.rows[0]!.cells[0]!.fontSize).toBeUndefined()
+    // 9pt、36mm 可用宽下 18 个 CJK 折成 2 行 ≈ 10.97mm
+    expect(model.rows[0]!.contentHeight!).toBeGreaterThan(7)
+  })
+
+  it('用户复现：段绑定「供：supplierCode」长值 + shrink，固定 7mm 行内单行放下、不撑行', () => {
+    const supplierCode = 'GYS-2024-CHENGDU-MINGXING-KEJI-YOUXIAN-GONGSI'
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 77,
+      height: 7,
+      columns: [
+        { title: '列 1', width: 47 },
+        { title: '列 2', width: 69 },
+        { title: '列 3', width: 60 },
+      ],
+      headerRows: 0,
+      designRows: 1,
+      rowHeights: [7],
+      cells: [
+        [
+          { segments: [{ kind: 'text', value: '物料名称：' }], style: { fontSize: 9 } },
+          { segments: [{ kind: 'field', path: 'itemName' }], textOverflow: 'shrink' },
+          {
+            segments: [
+              { kind: 'text', value: '供：' },
+              { kind: 'field', path: 'supplierCode' },
+            ],
+            textOverflow: 'shrink',
+          },
+        ],
+      ],
+      options: { rowHeightMode: 'fixed', rowHeight: 7 },
+    } as unknown as TableControl
+    const ctx = {
+      data: { itemName: '电池模组', supplierCode },
+    } as unknown as EvalContext
+
+    const model = buildTableModel({ control, ctx, measurer, widthMm: 77, heightMm: 7 })
+    expect(model.rows[0]!.height).toBe(7)
+    const supplyCell = model.rows[0]!.cells[2]!
+    // 段值已解析进 cell.text
+    expect(supplyCell.text).toContain(supplierCode)
+    expect(supplyCell.fontSize).toBeDefined()
+    expect(supplyCell.fontSize!).toBeLessThan(9)
+    // 列 2 归一化宽 = 69/176×77 ≈ 30.19mm，可用宽 = −2×2mm；选出的字号必须单行放下
+    const availW = (69 / 176) * 77 - 2 * 2
+    const m = measurer.measure(supplyCell.text!, { fontSize: supplyCell.fontSize!, widthMm: availW })
+    expect(m.lines).toBe(1)
+    // 不按折行高虚增：内容高不超过固定行高
+    expect(model.rows[0]!.contentHeight!).toBeLessThanOrEqual(7 + 1e-6)
+  })
+
+  it('textOverflow="clip"：写 clipHeightMm=行高，内容高按行高封顶且不撑行', () => {
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 40,
+      height: 6,
+      columns: [{ title: 'A', width: 40 }],
+      headerRows: 0,
+      designRows: 2,
+      rowHeights: [3, 3],
+      cells: [
+        [{ text: '非常长的一段字段值超出单元格后应该被裁掉不显示', textOverflow: 'clip' }],
+        [{ text: '第二行' }],
+      ],
+      options: { rowHeightMode: 'fixed', rowHeight: 3 },
+    } as unknown as TableControl
+
+    const model = buildTableModel({ control, ctx: { data: {} }, measurer, widthMm: 40, heightMm: 6 })
+    expect(model.rows.map((r) => r.height)).toEqual([3, 3])
+    expect(model.rows[0]!.cells[0]!.clipHeightMm).toBe(3)
+    expect(model.rows[0]!.contentHeight!).toBeLessThanOrEqual(3 + 1e-6)
+  })
+
+  it('rowSpanHeight="model" 保留旧模型（行高不展开）', () => {
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 6,
+      columns: [
+        { title: 'A', width: 50 },
+        { title: 'B', width: 50 },
+      ],
+      headerRows: 0,
+      designRows: 2,
+      rowHeights: [3, 3],
+      cells: [
+        [{ rowSpan: 2, text: '合并单元格内容很长需要换行显示' }, { text: '右1' }],
+        [{ text: '下左' }, { text: '下右' }],
+      ],
+      options: {},
+    } as unknown as TableControl
+
+    const model = buildTableModel({
+      control,
+      ctx: { data: {} },
+      measurer,
+      widthMm: 100,
+      heightMm: 6,
+      rowSpanHeight: 'model',
+    })
+    expect(model.rows.map((r) => r.height)).toEqual([3, 3])
+  })
+
+  it('vMerge + colSpan：按列下标映射到压缩后的 cells', () => {
+    const control = {
+      id: 'tbl',
+      type: 'table',
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 40,
+      dataSource: 'items',
+      columns: [
+        { id: 'colA', field: 'name', title: '名称', width: 25 },
+        { id: 'colB', field: 'unused', title: '', width: 25 },
+        { id: 'colC', field: 'qty', title: '数量', width: 50 },
+      ],
+      headerRows: 1,
+      cells: [
+        [{ text: '名称' }, { text: '' }, { text: '数量' }],
+        [{ colSpan: 2, field: 'name' }, {}, { field: 'qty' }],
+      ],
+      options: { vMerge: { columns: ['colC'] } },
+    } as unknown as TableControl
+
+    const ctx = {
+      data: {
+        items: [
+          { name: 'A', qty: 1 },
+          { name: 'A', qty: 1 },
+          { name: 'B', qty: 2 },
+        ],
+      },
+    }
+    const model = buildTableModel({ control, ctx, measurer, widthMm: 100, heightMm: 40 })
+    expect(model.rows).toHaveLength(3)
+    // 数据模板首格 colSpan=2 → cells 被压缩为 2 格，vMerge 的 qty 列是 cells[1]
+    expect(model.rows[0]!.cells).toHaveLength(2)
+    expect(model.rows[0]!.cells[1]!.text).toBe('1')
+    expect(model.rows[0]!.cells[1]!.rowSpan).toBe(2)
+    expect(model.rows[1]!.cells[1]!.consumed).toBe(true)
+    expect(model.rows[2]!.cells[1]!.rowSpan).toBeUndefined()
+  })
 })
 
 describe('buildTableModel —— 内嵌 data（与 dataSource 字段解耦）', () => {

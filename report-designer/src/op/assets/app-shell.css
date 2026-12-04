@@ -1,0 +1,45 @@
+/**
+ * 应用外壳样式 —— **只允许** src/main.ts（独立运行的 report-designer 应用）引入。
+ *
+ * ★ 绝对禁止被 lib-entry/* 或设计器视图组件引入：
+ *   这里的 html / body / #app / * 是全局选择器，一旦进入库 CSS，
+ *   宿主加载设计器后会被整站改写（字体、滚动、布局）——
+ *   2026-11-27 front-main 嵌入后「顶格变居中」就是这类规则泄漏导致的。
+ */
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+/* naive-ui Provider 会在 #app 下包一层无样式 div，补齐高度链 */
+#app > div {
+  height: 100%;
+}
+
+body {
+  font-family:
+    Inter,
+    'Source Han Sans CN',
+    'PingFang SC',
+    'Microsoft YaHei',
+    system-ui,
+    -apple-system,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--brand-bg, #f5f7fa);
+  color: var(--brand-text-1, #1f2329);
+  overflow: hidden;
+}
+
+/* html.dark 下 body 由 NGlobalStyle 同步 bodyColor；这里加一个过渡让切换更顺 */
+* {
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}

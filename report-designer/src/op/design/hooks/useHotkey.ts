@@ -1,18 +1,29 @@
 /**
- * useHotkey —— 全局快捷键（删除/复制/撤销/重做/取消选中）
+ * useHotkey —— 全局快捷键（删除/复制/粘贴/再制/撤销/重做/取消选中）
  * 安装在 CanvasStage，仅在画布可见时生效。
+ *
+ * 复制 / 粘贴走 store 的控件剪贴板（模块级内存，可跨模板），
+ * 不再与「再制（Ctrl+D）」绑成同一个动作。
  */
 import { onBeforeUnmount, onMounted } from 'vue'
+import { useMessage } from 'naive-ui'
 import { useDesignerStore } from '@op/design/stores/designer'
 import { useUiStore } from '@op/design/stores/ui'
-import type { AnyControl } from '@op/types/control'
-import { genId } from '@op/utils/id'
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 
 export function useHotkey(): void {
   const store = useDesignerStore()
   const uiStore = useUiStore()
+
+  // 设计器一般挂在 NMessageProvider 下；脱离宿主（如单测）时静默降级
+  const message = (() => {
+    try {
+      return useMessage()
+    } catch {
+      return null
+    }
+  })()
 
   function onKeyDown(e: KeyboardEvent): void {
     // 忽略输入框内按键
@@ -24,15 +35,16 @@ export function useHotkey(): void {
       return
 
     const mod = MAC ? e.metaKey : e.ctrlKey
+    const key = e.key.toLowerCase()
 
     // Ctrl/Cmd + Z = 撤销
-    if (mod && !e.shiftKey && e.key === 'z') {
+    if (mod && !e.shiftKey && key === 'z') {
       e.preventDefault()
       store.undo()
       return
     }
     // Ctrl/Cmd + Shift + Z or Ctrl+Y = 重做
-    if ((mod && e.shiftKey && e.key === 'z') || (mod && e.key === 'y')) {
+    if ((mod && e.shiftKey && key === 'z') || (mod && key === 'y')) {
       e.preventDefault()
       store.redo()
       return
@@ -45,18 +57,53 @@ export function useHotkey(): void {
       }
       return
     }
-    // Ctrl/Cmd + D = 复制选中控件（偏右下 10mm）
-    if (mod && e.key === 'd' && store.selectedIds.length > 0) {
+    // Ctrl/Cmd + C = 复制选中控件（只有真的有东西可复制才拦截浏览器默认行为）
+    if (mod && !e.shiftKey && key === 'c') {
+      if (store.selectedIds.length === 0) return
+      const result = store.copySelection()
+      if (!result.ok) {
+        message?.warning(
+          result.skipped > 0
+            ? '当前选中项不支持复制（页眉/页脚本体、标签网格卡片内的子控件需连整卡复制）'
+            : '没有可复制的控件',
+        )
+        return
+      }
       e.preventDefault()
-      for (const id of store.selectedIds) {
-        const src = store.controls.find((c) => c.id === id) ?? store.zones.find((z) => z.id === id || z.children.some((c) => c.id === id))
-        if (!src || src.type === 'zone') continue // zone 不复制
-        const clone: AnyControl = JSON.parse(JSON.stringify(src))
-        clone.id = genId()
-        clone.left += 10
-        clone.top += 10
-        store.controls.push(clone)
-        store.designer?.addControl(clone)
+      message?.success(
+        result.skipped > 0
+          ? `已复制 ${result.count} 个控件，跳过 ${result.skipped} 个不支持项`
+          : `已复制 ${result.count} 个控件，可切换模板后粘贴`,
+      )
+      return
+    }
+    // Ctrl/Cmd + V = 粘贴（同模板偏移 10mm，跨模板保持原坐标）
+    if (mod && !e.shiftKey && key === 'v') {
+      if (!store.canPaste) return
+      e.preventDefault()
+      const result = store.pasteControls()
+      if (!result.ok) {
+        message?.warning('剪贴板为空')
+        return
+      }
+      const fallbackNote =
+        result.fallbackToBody > 0
+          ? `，${result.fallbackToBody} 个页眉/页脚控件因目标模板无色带改落正文`
+          : ''
+      message?.success(
+        result.sourceName
+          ? `已粘贴 ${result.count} 个控件（来自「${result.sourceName}」）${fallbackNote}`
+          : `已粘贴 ${result.count} 个控件${fallbackNote}`,
+      )
+      return
+    }
+    // Ctrl/Cmd + D = 再制选中控件（复制并向右下偏移 10mm，可撤销）
+    if (mod && !e.shiftKey && key === 'd') {
+      if (store.selectedIds.length === 0) return
+      e.preventDefault()
+      const result = store.duplicateSelection()
+      if (result.ok && result.skipped > 0) {
+        message?.info(`已再制 ${result.count} 个控件，跳过 ${result.skipped} 个不支持项`)
       }
       return
     }

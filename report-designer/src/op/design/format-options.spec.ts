@@ -13,6 +13,8 @@ describe('makeFormat —— 段级形态默认 display', () => {
     const fmt = makeFormat('qrcode')
     expect(fmt.kind).toBe('qrcode')
     expect(fmt.errorLevel).toBe('M')
+    // ★ 二维码"显示数字"默认关（与条码相反）
+    expect(fmt.showText).toBe(false)
     expect(fmt.display).toEqual({ scaleFactor: 1, fitMode: 'auto' })
   })
 

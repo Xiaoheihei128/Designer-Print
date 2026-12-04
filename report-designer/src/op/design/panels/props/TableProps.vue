@@ -1010,14 +1010,15 @@ function patchGroupBy(v: string | null): void {
       <NInputNumber
         size="small"
         button-placement="both"
+        style="flex: 1"
         :value="control.options?.rowHeight ?? 8"
         :min="3"
         :precision="1"
         @update:value="patchOptions({ rowHeight: $event ?? 8 })"
       />
-      <span class="text-12px text-gray-500" style="margin-left: 8px">
-        低于 7.1mm 时自动缩小字号/行高/内边距（表头不压缩）
-      </span>
+    </div>
+    <div v-if="control.options?.rowHeightMode === 'fixed'" class="props-tip">
+      低于 7.1mm 时自动缩小字号/行高/内边距（表头不压缩）
     </div>
     <div class="props-tip">
       自动：每行高度按实际内容自适应（单行 ≈ 6.7mm）；固定：所有行统一为指定高度（下限 3mm），改后画布包围盒自动跟随。

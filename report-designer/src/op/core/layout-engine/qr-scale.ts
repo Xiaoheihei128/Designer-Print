@@ -41,6 +41,22 @@ export const QR_SCALE_OPTIONS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5] as cons
 /** 类型化:倍率预设值类型 */
 export type QrScale = (typeof QR_SCALE_OPTIONS)[number]
 
+/**
+ * ★ 二维码下方文字条高度占 QR 宽度的比例（showText=true 时）。
+ * 与 code-render.ts 合成 SVG 的 viewBox 高度、naturalDims、measurer 共同使用。
+ */
+export const QR_TEXT_STRIP_RATIO = 0.2
+
+/** 二维码自然高度（mm）：showText=true 时 = 宽度 × (1 + QR_TEXT_STRIP_RATIO) */
+export function qrNaturalHeightMm(widthMm: number, showText: boolean | undefined): number {
+  return showText === true ? widthMm * (1 + QR_TEXT_STRIP_RATIO) : widthMm
+}
+
+/** 二维码自然宽高比（aspect = 宽 / 高）：无文字 1，有文字 1 / 1.2 */
+export function qrAspect(showText: boolean | undefined): number {
+  return 1 / (1 + (showText === true ? QR_TEXT_STRIP_RATIO : 0))
+}
+
 /* ------------------------------ 函数 ------------------------------ */
 
 /**

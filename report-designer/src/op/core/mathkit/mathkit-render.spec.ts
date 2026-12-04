@@ -47,9 +47,9 @@ describe('render(公式) —— HTML 链路 + CSS 注入（Task #232 验收）',
     expect(res.html).toContain('katex')
     // 2) 完整文档含 <style>（generateCss 产物）
     expect(res.html).toContain('<style>')
-    // 3) KaTeX 字体 @font-face 在预览 CSS 中（同源 /fonts/katex/）
+    // 3) KaTeX 字体 @font-face 在预览 CSS 中（构建期内联 data URI，无网络请求）
     expect(res.html).toContain('KaTeX_Main')
-    expect(res.html).toContain('/fonts/katex/KaTeX_Main-Regular.woff2')
+    expect(res.html).toContain('data:font/woff2;base64,')
     // 4) KaTeX 样式规则（不含 font-face 的那份）也已注入
     expect(res.html).toContain('.katex')
   })
@@ -66,7 +66,8 @@ describe('render(公式) —— HTML 链路 + CSS 注入（Task #232 验收）',
     // 2) 栅格化用 CSS（generateCss,screen:false）注入 KaTeX 样式规则
     const css = generateCss(res.result.metrics, { screen: false })
     expect(css).toContain('.katex')
-    // 3) 导出模式 CSS 不含同源 @font-face（字体改由 embedFontsInSvg 以 data-URI 注入）
-    expect(css).not.toContain('/fonts/katex/KaTeX_Main-Regular.woff2')
+    // 3) 导出模式 CSS 不含内联 @font-face（字体改由 embedFontsInSvg 以 data-URI 注入）
+    expect(css).not.toContain('@font-face{')
+    expect(css).not.toContain('data:font/woff2')
   })
 })

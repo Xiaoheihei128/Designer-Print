@@ -255,15 +255,39 @@ export function renderTableGridHtml(control: TableControl): string {
         : bound
           ? placeholderOf(cell, col)
           : (cell.text ?? '')
-      const style = cellStyle(control, cell, col, placeholder, kind)
+      const styleBase = cellStyle(control, cell, col, placeholder, kind)
+      // ★ 固定行高 + textOverflow='shrink'：与运行期一致禁止自动折行
+      //   （引擎按「单行放下」缩小字号；设计期无真实数据，长文本按单行裁切预览）
+      const style =
+        (opts.rowHeightMode ?? 'auto') === 'fixed' && cell.textOverflow === 'shrink'
+          ? `${styleBase}${styleBase ? ';' : ''}white-space:pre;overflow:hidden`
+          : styleBase
       const spanAttr = span > 1 ? ` colspan="${span}"` : ''
       const rspanAttr = rspan > 1 ? ` rowspan="${rspan}"` : ''
+      // ★ 合并组延伸到表格末行：与运行期一致补 is-rowspan-end（末行下边框）。
+      //   合并组在表中间结束时下一行同列 td 的 border-top 已画出横线，
+      //   锚点再补 border-bottom 会叠成 0.4mm 粗黑边。
+      const spanEnd = rspan > 1 && r + rspan >= grid.rowCount
+      // ★ 只有真正压到表格右边缘的格补 is-edge-right（替代 td:last-child）：
+      //   右侧列被 rowspan 覆盖时，被覆盖行的末格在表格内部，补右边框会与锚点左边框叠成粗线
+      const edgeRight = c + span >= grid.colCount
       // M3 P0-1：启用 vMerge 的列加 is-vmerge-col 类，画布上提示用户该列运行期会去重合并
       const vMergeOn = Boolean(col?.id && opts.vMerge?.columns?.includes(col.id))
-      const tdClass = `${isAgg ? 'is-agg ' : ''}${vMergeOn ? 'is-vmerge-col' : ''}`.trim()
+      const tdClass = `${isAgg ? 'is-agg ' : ''}${vMergeOn ? 'is-vmerge-col ' : ''}${spanEnd ? 'is-rowspan-end ' : ''}${edgeRight ? 'is-edge-right' : ''}`.trim()
       const styleAttr = style ? ` style="${style}"` : ''
+      // ★ textOverflow='clip'：与运行期一致，按行高（rowSpan 用合并组高）裁切内容
+      let inner = esc(text) || '<br>'
+      if (cell.textOverflow === 'clip') {
+        const clipH =
+          rspan > 1
+            ? rowHs.slice(r, r + rspan).reduce((a, b) => a + b, 0)
+            : (rowHs[r] ?? 0)
+        const padY = clipH < NATURAL_H ? compactCellStyle(clipH).padY : 1.2
+        const avail = Math.max(0.5, clipH - padY * 2 - 0.4)
+        inner = `<div class="op-cell-clip" style="height:${avail}mm">${inner}</div>`
+      }
       cells.push(
-        `<td data-row="${r}" data-col="${c}"${spanAttr}${rspanAttr}${tdClass ? ` class="${tdClass}"` : ''}${styleAttr}>${esc(text) || '<br>'}</td>`,
+        `<td data-row="${r}" data-col="${c}"${spanAttr}${rspanAttr}${tdClass ? ` class="${tdClass}"` : ''}${styleAttr}>${inner}</td>`,
       )
       c += span
     }

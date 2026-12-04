@@ -47,6 +47,14 @@ describe('expression 安全表达式引擎', () => {
     expect(resolveBinding('a.b', { data: { a: { b: 1 } } })).toBe(1)
   })
 
+  // ★ 2026-11-16:纯标量根对象导入后字段路径就是裸键名,渲染时直接取 data.<key>
+  it('resolveBinding 裸键名直接取根对象标量(根模式导入)', () => {
+    const ctx = { data: { a: 1, b: 'x' } }
+    expect(resolveBinding('a', ctx)).toBe(1)
+    expect(resolveBinding('b', ctx)).toBe('x')
+    expect(interpolate('{{a}}/{{b}}', ctx).text).toBe('1/x')
+  })
+
   it('interpolate 替换 {{ }}', () => {
     expect(interpolate('{{x}}岁', { data: { x: 18 } }).text).toBe('18岁')
     expect(interpolate('单价{{price|currency}}', { data: { price: 9.9 } }).text).toContain('9.90')

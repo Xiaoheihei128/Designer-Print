@@ -10,6 +10,16 @@ import { defineConfig, presetWind4 } from 'unocss'
  * 因此我们把颜色指向 CSS 变量的 `var(...)` 形式——浏览器渲染时会取到对应主题的值。
  */
 export default defineConfig({
+  /**
+   * 2026-12-01 fix: 屏蔽 `container` 候选。
+   *   源码里没有任何 class="container"，但 CanvasDesigner.ts / designer.ts 等处的
+   *   局部变量名 `container` 会被 UnoCSS 静态扫描当成类名，命中 presetWind4 的
+   *   container shortcut，生成全局 `.container{width:100%}` + 5 档 max-width 媒体查询。
+   *   这组规则随库 CSS 注入宿主（Front1103/front-main 的 HomeView 等页面也用了
+   *   `.container`），在宽屏下把宿主容器限宽到 80rem/96rem，右侧出现空白。
+   *   设计器自身未使用该类名，直接 blocklist，避免 Leak 到宿主。
+   */
+  blocklist: ['container'],
   presets: [
     presetWind4({
       darkMode: 'class', // html.dark → 与 naive-ui darkTheme 同 class

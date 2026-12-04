@@ -236,7 +236,7 @@ describe('createDefaultControl —— LabelGrid appendix 预设', () => {
     expect(grid.mode).toBe('appendix')
     expect(grid.dataSource).toBe('ReportItems')
     expect(grid.cardBorder).toBe(true)
-    expect(grid.name).toBe('附录图片墙')
+    expect(grid.name).toBe('附录图片')
 
     // 三件套:image + 编号 + 标题(用户可在子控件上自选 row.* 字段,不再硬编码)
     expect(grid.children).toHaveLength(3)

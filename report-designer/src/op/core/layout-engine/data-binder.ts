@@ -183,7 +183,10 @@ function renderBarcodeSvg(control: BarcodeControl, text: string): string {
 
 /** 委托到 code-render.ts 纯函数版（段级复用），保留 control 类型接口与 async 签名 */
 async function renderQrcodeSvg(control: QrcodeControl, text: string): Promise<string> {
-  return renderQrcodeSvgSync(text, { errorLevel: control.errorLevel })
+  return renderQrcodeSvgSync(text, {
+    errorLevel: control.errorLevel,
+    showText: control.showText === true,
+  })
 }
 
 /* ------------------------------- 富文本消毒 ------------------------------ */

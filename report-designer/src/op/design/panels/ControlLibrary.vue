@@ -8,6 +8,7 @@ import { NInput, NScrollbar } from 'naive-ui'
 import type { AnyControl, ControlType } from '@op/types/control'
 import { startControlDrag } from '@op/design/hooks/useDragAdd'
 import { useDesignerStore } from '@op/design/stores/designer'
+import { isFeatureVisible, type UiFeatureKey } from '@op/config/ui-features'
 
 interface ControlItem {
   type:
@@ -24,6 +25,8 @@ interface ControlItem {
   label: string
   icon: string
   disabled?: boolean
+  /** 对应 ui-features 的可见性 key；配置隐藏时整个卡片不渲染 */
+  feature?: UiFeatureKey
   /** 拖入/插入时的初始属性补丁（如圆形 shape） */
   init?: Partial<AnyControl>
   /** 工厂级 init(透传给 createDefaultControl,仅 appendix-imagewall 用) */
@@ -58,10 +61,10 @@ const categories: Category[] = [
       { type: 'zone-header', label: '页眉', icon: 'i-carbon-row' },
       { type: 'zone-footer', label: '页脚', icon: 'i-carbon-row' },
       { type: 'pageno', label: '页码', icon: 'i-carbon-page-number' },
-      { type: 'labelgrid', label: '标签网格', icon: 'i-carbon-grid' },
+      { type: 'labelgrid', label: '标签网格', icon: 'i-carbon-grid', feature: 'label-grid' },
       {
         type: 'appendix-imagewall',
-        label: '附录图片墙',
+        label: '附录图片',
         icon: 'i-carbon-catalog',
         factoryInit: {
           mode: 'appendix',
@@ -75,33 +78,40 @@ const categories: Category[] = [
   {
     name: '高级组件',
     items: [
-      { type: 'richtext', label: '富文本', icon: 'i-carbon-text-annotation-toggle' },
-      { type: 'math', label: '公式', icon: 'i-carbon-function-math' },
-      { type: 'signature', label: '签名', icon: 'i-carbon-pen' },
+      { type: 'richtext', label: '富文本', icon: 'i-carbon-text-annotation-toggle', feature: 'advanced-components' },
+      { type: 'math', label: '公式', icon: 'i-carbon-function-math', feature: 'advanced-components' },
+      { type: 'signature', label: '签名', icon: 'i-carbon-pen', feature: 'advanced-components' },
     ],
   },
   {
     name: '图表组件',
     items: [
-      { type: 'chart', label: '条形图', icon: 'i-carbon-chart-bar', init: { kind: 'bar' as const } },
-      { type: 'chart', label: '折线图', icon: 'i-carbon-chart-line', init: { kind: 'line' as const } },
-      { type: 'chart', label: '饼图', icon: 'i-carbon-chart-pie', init: { kind: 'pie' as const } },
+      { type: 'chart', label: '条形图', icon: 'i-carbon-chart-bar', feature: 'chart-bar', init: { kind: 'bar' as const } },
+      { type: 'chart', label: '折线图', icon: 'i-carbon-chart-line', feature: 'chart-line', init: { kind: 'line' as const } },
+      { type: 'chart', label: '饼图', icon: 'i-carbon-chart-pie', feature: 'chart-pie', init: { kind: 'pie' as const } },
     ],
   },
   {
     name: '业务组件',
     items: [
-      { type: 'pagebreak', label: '分页符', icon: 'i-carbon-document-horizontal', disabled: true },
-      { type: 'condblock', label: '条件块', icon: 'i-carbon-branch', disabled: true },
-      { type: 'datablock', label: '数据块', icon: 'i-carbon-cube', disabled: true },
+      { type: 'pagebreak', label: '分页符', icon: 'i-carbon-document-horizontal', disabled: true, feature: 'page-break' },
+      { type: 'condblock', label: '条件块', icon: 'i-carbon-branch', disabled: true, feature: 'cond-block' },
+      { type: 'datablock', label: '数据块', icon: 'i-carbon-cube', disabled: true, feature: 'data-block' },
     ],
   },
 ]
 
 const filtered = computed(() => {
+  // 先按 ui-features 过滤隐藏入口（图表/条件块/数据块等未完善功能）
+  const visible = categories
+    .map((c) => ({
+      ...c,
+      items: c.items.filter((i) => !i.feature || isFeatureVisible(i.feature)),
+    }))
+    .filter((c) => c.items.length > 0)
   const kw = keyword.value.trim()
-  if (!kw) return categories
-  return categories
+  if (!kw) return visible
+  return visible
     .map((c) => ({ ...c, items: c.items.filter((i) => i.label.includes(kw)) }))
     .filter((c) => c.items.length > 0)
 })
@@ -176,7 +186,7 @@ function onClick(item: ControlItem): void {
           <div class="grid grid-cols-3 gap-1.5">
             <div
               v-for="item in cat.items"
-              :key="item.type"
+              :key="`${item.type}-${item.label}`"
               class="control-card"
               :class="{ 'is-disabled': item.disabled }"
               :draggable="!item.disabled"

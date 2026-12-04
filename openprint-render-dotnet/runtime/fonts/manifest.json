@@ -1,0 +1,43 @@
+{
+  "profile": "openprint-open-fonts-v1",
+  "license": "OFL-1.1",
+  "licenseFile": "LICENSE.txt",
+  "source": "https://github.com/notofonts/noto-cjk",
+  "retrievedAt": "2026-11-26",
+  "profileHashAlgorithm": "sha256( utf8( join( sorted_by_file_asc( '<file> <sha256>' + '\\n' ) ) ) )",
+  "profileHash": "457aefda2a1c777f0d18ff2c23a4172e3a13244d590dc8c219ff2dce8f9c3c91",
+  "fonts": [
+    {
+      "file": "NotoSansCJKsc-Regular.otf",
+      "family": "Noto Sans CJK SC",
+      "weight": "normal",
+      "role": "sans-regular",
+      "bytes": 16437364,
+      "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b"
+    },
+    {
+      "file": "NotoSansCJKsc-Bold.otf",
+      "family": "Noto Sans CJK SC",
+      "weight": "bold",
+      "role": "sans-bold",
+      "bytes": 17002248,
+      "sha256": "b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a"
+    },
+    {
+      "file": "NotoSerifCJKsc-Regular.otf",
+      "family": "Noto Serif CJK SC",
+      "weight": "normal",
+      "role": "serif-regular",
+      "bytes": 24543080,
+      "sha256": "2a2eae2628df83556c54018c41e20fa532c1b862c5256ae8b3f23feb918d12ca"
+    },
+    {
+      "file": "NotoSerifCJKsc-Bold.otf",
+      "family": "Noto Serif CJK SC",
+      "weight": "bold",
+      "role": "serif-bold",
+      "bytes": 25521460,
+      "sha256": "8af07d4b6c2e82bcc72a30e066eaf295f11b9424f4aad2eaa9fe0e9c3b38fc73"
+    }
+  ]
+}

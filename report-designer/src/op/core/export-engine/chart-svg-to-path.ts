@@ -8,7 +8,9 @@
  *
  * 仅 export-pdf 的图表矢量路径按需动态调用，不进主包、不影响设计期/预览。
  */
-const SERIF_TTF_URL = '/fonts/SourceHanSerifCN-Regular.ttf'
+import { FONT_ASSETS } from '@op/core/fonts/assets'
+
+const SERIF_TTF_URL = FONT_ASSETS.sourceHanSerif
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let fontPromise: Promise<any> | null = null

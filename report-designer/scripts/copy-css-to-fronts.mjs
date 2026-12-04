@@ -42,14 +42,30 @@ const SOURCE_ESM = resolve(
 const TARGETS = [
   // 2026-10-15 fix: front-main 是 ifms-openprint 的宿主(es.js 走 workspace
   //   包,但 css 走 <link href="/openprint-designer.css">)
-  resolve(projectRoot, '..', 'Front', 'projects', 'front-main', 'public'),
+  {
+    dir: resolve(projectRoot, '..', 'Front', 'projects', 'front-main', 'public'),
+    css: 'openprint-designer.css',
+    esm: 'openprint-designer.es.js',
+  },
   // 另一宿主
-  resolve(projectRoot, '..', 'Front', 'projects', 'front-main-erp', 'public'),
+  {
+    dir: resolve(projectRoot, '..', 'Front', 'projects', 'front-main-erp', 'public'),
+    css: 'openprint-designer.css',
+    esm: 'openprint-designer.es.js',
+  },
   // 旧接入点(已撤),保留兼容
-  resolve(projectRoot, '..', 'Front', 'projects', 'front-report', 'public'),
+  {
+    dir: resolve(projectRoot, '..', 'Front', 'projects', 'front-report', 'public'),
+    css: 'openprint-designer.css',
+    esm: 'openprint-designer.es.js',
+  },
+  // Front1103 的分发包（宿主通过 `ifms-report-designer` 子路径引用）
+  {
+    dir: resolve(projectRoot, '..', 'Front1103', 'packages', 'ifms-report-designer', 'dist'),
+    css: 'report-designer-designer.css',
+    esm: 'report-designer-designer.es.js',
+  },
 ]
-const TARGET_FILENAME_CSS = 'openprint-designer.css'
-const TARGET_FILENAME_ESM = 'openprint-designer.es.js'
 
 function main() {
   if (!existsSync(SOURCE_CSS)) {
@@ -62,16 +78,16 @@ function main() {
     process.exit(0)
   }
 
-  for (const targetDir of TARGETS) {
-    if (!existsSync(targetDir)) {
-      console.warn(`[copy-css] 跳过: 目标 public 不存在 ${targetDir}`)
+  for (const target of TARGETS) {
+    if (!existsSync(target.dir)) {
+      console.warn(`[copy-css] 跳过: 目标目录不存在 ${target.dir}`)
       continue
     }
-    mkdirSync(targetDir, { recursive: true })
-    copyFileSync(SOURCE_CSS, resolve(targetDir, TARGET_FILENAME_CSS))
-    copyFileSync(SOURCE_ESM, resolve(targetDir, TARGET_FILENAME_ESM))
+    mkdirSync(target.dir, { recursive: true })
+    copyFileSync(SOURCE_CSS, resolve(target.dir, target.css))
+    copyFileSync(SOURCE_ESM, resolve(target.dir, target.esm))
     console.log(
-      `[copy-css] ✓ ${resolve(targetDir, TARGET_FILENAME_CSS)}\n[copy-css] ✓ ${resolve(targetDir, TARGET_FILENAME_ESM)}`
+      `[copy-css] ✓ ${resolve(target.dir, target.css)}\n[copy-css] ✓ ${resolve(target.dir, target.esm)}`
     )
   }
 }

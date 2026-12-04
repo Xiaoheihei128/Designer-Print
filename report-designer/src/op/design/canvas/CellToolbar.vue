@@ -410,6 +410,24 @@ function setDiagonal(v: 'none' | 'down' | 'up'): void {
   applyStyle({ diagonal: v === 'none' ? undefined : v })
 }
 
+/** ★ 长文本溢出：换行（默认）/ 缩小字号（固定行高）/ 超出截断 */
+const overflowOptions = [
+  { label: '换行显示', value: 'wrap' },
+  { label: '缩小字体', value: 'shrink' },
+  { label: '超出截断', value: 'clip' },
+]
+const currentOverflow = computed<'wrap' | 'shrink' | 'clip'>(
+  () => effectiveCell.value.textOverflow ?? 'wrap',
+)
+function setOverflow(v: 'wrap' | 'shrink' | 'clip'): void {
+  emit(
+    'apply',
+    patchCell(props.control, props.row, props.col, {
+      textOverflow: v === 'wrap' ? undefined : v,
+    }),
+  )
+}
+
 function applyFormat(fmt: CellFormat | undefined): void {
   // kind='none' 视为清除，避免脏字段
   emit('apply', patchCell(props.control, props.row, props.col, { format: fmt && fmt.kind !== 'none' ? fmt : undefined }))
@@ -778,6 +796,20 @@ function onRowColAction(key: string): void {
             />
           </template>
           单元格斜线（课表角标）：无 / ↘左上→右下 / ↗左下→右上
+        </NTooltip>
+
+        <!-- ★ 长文本溢出策略：换行 / 自适应缩小字体 / 超出截断 -->
+        <NTooltip trigger="hover">
+          <template #trigger>
+            <NSelect
+              size="tiny"
+              style="width: 120px"
+              :value="currentOverflow"
+              :options="overflowOptions"
+              @update:value="setOverflow"
+            />
+          </template>
+          长文本溢出：换行显示 / 自适应缩小字体（固定行高下按单行缩字号，不换行）/ 超出单元格部分截断
         </NTooltip>
 
         <template v-if="canFormat">

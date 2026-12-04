@@ -121,6 +121,67 @@ describe('renderTableGridHtml', () => {
     expect(html).toContain('colspan="2"')
   })
 
+  it('固定行高 + textOverflow=shrink：td 输出 white-space:pre（与运行期一致不折行）', () => {
+    const cells = [[{ text: '很长很长的字段值', textOverflow: 'shrink' as const }]]
+    const fixedHtml = renderTableGridHtml(
+      baseTable({
+        designRows: 1,
+        cells,
+        options: { borders: 'all', verticalAlign: 'middle', rowHeightMode: 'fixed', rowHeight: 7 },
+      }),
+    )
+    expect(fixedHtml.match(/<td[^>]*>/)![0]!).toContain('white-space:pre')
+    // auto 模式保持折行语义，不强制单行
+    const autoHtml = renderTableGridHtml(
+      baseTable({
+        designRows: 1,
+        cells,
+        options: { borders: 'all', verticalAlign: 'middle', rowHeightMode: 'auto' },
+      }),
+    )
+    expect(autoHtml.match(/<td[^>]*>/)![0]!).not.toContain('white-space:pre')
+  })
+
+  it('合并组触底才输出 is-rowspan-end；表中间结束的不输出（避免与下一行 border-top 叠成 0.4mm 粗线）', () => {
+    // 3 行网格（headerRows=0），锚点第 0 行 col 0
+    const midCells = [
+      [{ text: 'A', rowSpan: 2 }, { text: 'B' }, { text: 'C' }],
+      [{}, { text: 'D' }, { text: 'E' }],
+      [{ text: 'F' }, { text: 'G' }, { text: 'H' }],
+    ]
+    const mid = renderTableGridHtml(
+      baseTable({ headerRows: 0, designRows: 3, cells: midCells }),
+    )
+    expect(mid).toContain('rowspan="2"')
+    expect(mid).not.toContain('is-rowspan-end')
+
+    // 同一锚点扩到 rowSpan=3 → 触达末行，需要 class 补末行下边框
+    const bottomCells = [
+      [{ text: 'A', rowSpan: 3 }, { text: 'B' }, { text: 'C' }],
+      [{}, { text: 'D' }, { text: 'E' }],
+      [{}, { text: 'F' }, { text: 'G' }],
+    ]
+    const bottom = renderTableGridHtml(
+      baseTable({ headerRows: 0, designRows: 3, cells: bottomCells }),
+    )
+    expect(bottom).toMatch(/<td[^>]*rowspan="3"[^>]*class="[^"]*is-rowspan-end[^"]*"/)
+  })
+
+  it('★ 粗黑边修复：末列合并时被覆盖行的内部末格不输出 is-edge-right，锚点才输出', () => {
+    // 3 列 2 行，末列第 0 行 rowSpan=2 → 第 1 行只渲染 col 0/1（DOM 末格在表格内部）
+    const cells = [
+      [{ text: 'A' }, { text: 'B' }, { text: 'QR', rowSpan: 2 }],
+      [{ text: 'C' }, { text: 'D' }, {}],
+    ]
+    const html = renderTableGridHtml(baseTable({ headerRows: 0, designRows: 2, cells }))
+    const rows = html.match(/<tr[\s\S]*?<\/tr>/g) ?? []
+    expect(rows).toHaveLength(2)
+    // 锚点压到右边缘 → is-edge-right（末行下边框由 is-rowspan-end 负责，这里只验证右边框）
+    expect(rows[0]).toMatch(/<td[^>]*rowspan="2"[^>]*class="[^"]*is-edge-right/)
+    // 被覆盖行末格在表格内部 → 不能再补右边框，否则与锚点左边框叠成 0.4mm 粗线
+    expect(rows[1]).not.toContain('is-edge-right')
+  })
+
   it('options.summaryRow 开启时画布追加 is-summary 虚拟行（修复 Bug：右栏改标签画布无反应）', () => {
     const html = renderTableGridHtml(
       baseTable({

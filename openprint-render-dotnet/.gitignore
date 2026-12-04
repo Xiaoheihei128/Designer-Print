@@ -1,0 +1,12 @@
+# Visual Studio / .NET
+.vs/
+bin/
+obj/
+*.user
+
+# PoC 门禁跑出来的渲染输出(全部为生成的 PNG/JSON,可重跑)
+out/
+
+# 依赖与前端构建产物(根 .gitignore 已覆盖,双保险)
+node_modules/
+dist/

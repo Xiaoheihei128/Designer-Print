@@ -35,6 +35,7 @@ export type {
 
 // font helpers
 export { loadFonts } from '@op/core/headless/loader'
+export { loadBuiltinFonts, BUILTIN_FONT_DEFS } from '@op/core/fonts/loader'
 export { embedFontsInHtml, embedFontsInSvg } from '@op/core/export-engine/fonts'
 export type { FontFaceDef } from '@op/core/export-engine/fonts'
 

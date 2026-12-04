@@ -18,6 +18,7 @@
 import * as BwipJs from '@bwip-js/generic'
 import type { CellFormat, Segment } from '@op/types/control'
 import type { RenderWarning } from './types'
+import { qrAspect, qrNaturalHeightMm } from './qr-scale'
 
 /* ============================================================
  * 类型
@@ -52,7 +53,9 @@ export interface NaturalCodeDims {
 export function makeCodeKey(path: string, value: string, fmt: CellFormat): string {
   const bcid = (fmt.bcid ?? '')
   const errorLevel = (fmt.errorLevel ?? '')
-  return `${path}:${value}:${bcid}:${errorLevel}`
+  // ★ qrcode showText 改变自然高度（1:1 → 1:1.2），必须进 key，否则开关后行高缓存错
+  const showText = fmt.kind === 'qrcode' && fmt.showText === true ? ':text' : ''
+  return `${path}:${value}:${bcid}:${errorLevel}${showText}`
 }
 
 /* ============================================================
@@ -146,8 +149,9 @@ export function ensureCodeNaturalDimsSync(
       return { dims, runtimeFallback: true }
     }
     if (fmt.kind === 'qrcode') {
-      // qrcode 永远 1:1,无需跑 bwip-js
-      const dims: NaturalCodeDims = { naturalWidthMm: 30, naturalHeightMm: 30, aspect: 1 }
+      // qrcode 宽度永远 30mm 基准；showText=true 时高度 = 30 × 1.2
+      const h = qrNaturalHeightMm(30, fmt.showText)
+      const dims: NaturalCodeDims = { naturalWidthMm: 30, naturalHeightMm: h, aspect: qrAspect(fmt.showText) }
       cache.set(key, dims)
       return { dims, runtimeFallback: true }
     }
@@ -257,8 +261,9 @@ export function precomputeCodeNaturalDims(
             // bwip-js 抛错(字符不支持等) → 跳过,运行期会发 CODE_NATURAL_DIMS_FAILED
           }
         } else {
-          // qrcode 永远 1:1
-          cache.set(key, { naturalWidthMm: 30, naturalHeightMm: 30, aspect: 1 })
+          // qrcode：宽度 30mm 基准；showText=true 时高度 = 30 × 1.2
+          const h = qrNaturalHeightMm(30, fmt.showText)
+          cache.set(key, { naturalWidthMm: 30, naturalHeightMm: h, aspect: qrAspect(fmt.showText) })
         }
       }
     }

@@ -1,15 +1,15 @@
 <script setup lang="ts">
 /**
- * DataSourceTree —— 数据源三选一 + 字段树（《设计方案》§19.4.3a 第五节）
+ * DataSourceTree —— 数据源下拉 + 字段树（《设计方案》§19.4.3a 第五节）
  *
- * 顶部「三选一」切换数据源 provider：
- *   - 示例数据（零后端开箱即用）
- *   - ERP 接口（代码层配置，优先级最高；未配置则禁用）
- *   - 数据库（本地客户端 /api/data/*；需手动开启，不默认请求）
- * 选中「数据库」时展开四步探索器（库→表→列→行）；字段树在下方统一拖拽绑定。
+ * ★ 2026-12-02:「数据源类型」三选一（示例数据 / ERP / 数据库）入口已下线。
+ *   宿主的数据源入口统一走「文件 → 导入数据」（CSV / JSON / Excel），
+ *   左栏只保留：导入数据源下拉 + 字段搜索/刷新 + 字段树。
+ *   字段目录仍由 fieldCatalog 管理，导入数据通过 importHistory 注册，
+ *   切换 / 重命名 / 删除逻辑不变。
  *
- * ★ 数据源下拉里集成"最近导入"分组（importHistory store）：
- *   - 用户每导入一份数据 → dropdown 出现一条新项
+ * ★ 数据源下拉只列"最近导入"（importHistory store）：
+ *   - 用户每导入一份数据 → dropdown 出现一条新项（置顶）
  *   - 切到别的 source 不丢历史
  *   - 刷新页面后历史仍在（localStorage LRU 20）
  *   - 重命名/删除走 NSelect 下的 hover toolbar（避免自定义 render-option
@@ -20,23 +20,18 @@ import {
   NButton,
   NInput,
   NPopconfirm,
-  NRadioButton,
-  NRadioGroup,
   NScrollbar,
   NSelect,
   NSpin,
   NTooltip,
   useMessage,
 } from 'naive-ui'
-import { useFieldCatalogStore } from '@op/design/stores/fieldCatalog'
-import { useClientDbStore } from '@op/design/stores/clientDb'
+import { useBusinessDataStore } from '@op/design/stores/businessData'
 import { useDesignerStore } from '@op/design/stores/designer'
+import { useFieldCatalogStore } from '@op/design/stores/fieldCatalog'
 import { useImportHistoryStore } from '@op/design/stores/importHistory'
-import DatabaseExplorer from './DatabaseExplorer.vue'
-import type { DataSourceKind } from '@op/config/data-source'
 
 const catalog = useFieldCatalogStore()
-const clientDb = useClientDbStore()
 const designerStore = useDesignerStore()
 const history = useImportHistoryStore()
 const message = useMessage()
@@ -66,37 +61,39 @@ function formatRelativeTime(ts: number): string {
   return new Date(ts).toLocaleDateString('zh-CN')
 }
 
+interface SourceOption {
+  label: string
+  value: string
+}
+
 /**
- * 下拉分组：[数据源, 最近导入]
+ * 下拉项：只列「最近导入」。
  *
- * 不再用 render-option 自定义 — naive-ui 的自定义 render-option 偶尔会
- * 拦截 click 导致"点了 option 不切换"，且 dropdown 字号也跟着塌。
- * 这里只用 NSelect 原生分组渲染,字号、行高全用组件默认。
+ * 2026-12-02:数据源类型三选一下线后,内置示例/ERP 的 sources 不再作为选项
+ * （否则下拉里混着 sale_order/customer 这类示例源,与"只从文件导入"的心智冲突）。
+ * 导入后的数据源由 importHistory 提供,与 fieldCatalog 的 _injectedMeta 对齐。
+ *
+ * 仍然只用 NSelect 原生分组渲染,不用 render-option —— 避免拦截 click。
  */
-const sourceOptions = computed(() => {
-  const regular = catalog.sources.map((s) => ({
-    label: s.name,
-    value: s.id,
-  }))
-  const imported = history.items.map((it) => ({
+const sourceOptions = computed<
+  Array<{ type: 'group'; label: string; key: string; children: SourceOption[] }>
+>(() => {
+  const imported: SourceOption[] = history.items.map((it) => ({
     label: it.sourceName,
     value: it.sourceId,
   }))
-  const groups: Array<{ type: 'group'; label: string; key: string; children: typeof regular }> = []
-  if (regular.length) groups.push({ type: 'group', label: '数据源', key: 'g-regular', children: regular })
-  if (imported.length)
-    groups.push({ type: 'group', label: `最近导入 (${imported.length}/20)`, key: 'g-imported', children: imported })
-  return groups
+  if (!imported.length) return []
+  return [
+    {
+      type: 'group',
+      label: `最近导入 (${imported.length}/20)`,
+      key: 'g-imported',
+      children: imported,
+    },
+  ]
 })
 
 /* ----------------- 重命名 / 删除 交互（独立 hover toolbar） ----------------- */
-
-/** 当前选中的 source 是否在最近导入里（决定 toolbar 显隐） */
-const activeIsImported = computed(() => {
-  const id = catalog.activeSourceId
-  if (!id) return false
-  return history.items.some((x) => x.sourceId === id)
-})
 
 /** 当前选中的 imported 元数据（toolbar 显示"X · 刚刚"用） */
 const activeImportedItem = computed(() => {
@@ -139,30 +136,25 @@ function cancelRename(): void {
   editingName.value = ''
 }
 
+function onSelectSource(v: string | number | null): void {
+  catalog.selectSource(v == null ? '' : String(v))
+}
+
 function onDeleteImported(): void {
   const item = activeImportedItem.value
   if (!item) return
-  // 若删的是当前激活的 source,先切走第一个 regular
+  // 若删的是当前激活的 source,先切到另一条导入数据;没有则清空
+  // （下拉只列导入项,不能再回落到 catalog.sources 的示例数据）
   if (catalog.activeSourceId === item.sourceId) {
-    const firstRegular = catalog.sources[0]?.id
-    if (firstRegular) catalog.selectSource(firstRegular)
+    const next = history.items.find((x) => x.sourceId !== item.sourceId)?.sourceId
+    catalog.selectSource(next ?? '')
+    // 没有可切的数据源时,业务数据也要清 —— 否则字段树空了,
+    // diff 会把已删除数据的全部路径当成「数据中的新字段」展示。
+    if (!next) useBusinessDataStore().clear()
   }
   history.remove(item.sourceId)
   catalog.clearInjection(item.sourceId)
   message.success(`已删除「${item.sourceName}」`)
-}
-
-async function onSelectProvider(v: string | number): Promise<void> {
-  const next = v as DataSourceKind
-  if (next === 'database') {
-    // db 模式：清掉 catalog 字段（避免残留），等 clientDb 选表后构造
-    await catalog.selectProvider('sample')
-    if (clientDb.dbEnabled && clientDb.dbAvailable) {
-      await clientDb.loadDatabases()
-    }
-    return
-  }
-  await catalog.selectProvider(next)
 }
 
 const filteredGroups = computed(() => {
@@ -199,8 +191,19 @@ const newFromData = computed<string[]>(() => {
   return dc.newFromData.filter((p) => p.toLowerCase().includes(kw))
 })
 
-onMounted(() => {
-  void catalog.init()
+onMounted(async () => {
+  await catalog.init()
+  // 数据源类型选择已下线:下拉只列导入项。
+  // init() 的 loadSources() 在没有注入目录时会把 activeSourceId 落到内置示例
+  // (sale_order / customer) —— 它们不在下拉选项里,字段树却会显示示例字段。
+  // 这里纠正为最近一次导入;一条导入都没有则清空,让字段树显示「暂无字段」。
+  // ⚠ hasInjection 保护:matcher 等外部入口注入的目录（如 `matcher:xxx`）
+  //   不在 importHistory 里,但必须保留,不能被当成"示例源"清掉。
+  const active = catalog.activeSourceId
+  if (!active || (!history.getById(active) && !catalog.hasInjection)) {
+    const latest = history.items[0]
+    catalog.selectSource(latest ? latest.sourceId : '')
+  }
 })
 
 const typeColor = (type: string): string => {
@@ -234,20 +237,6 @@ const typeLabel = (type: string): string => {
 
 <template>
   <div class="flex h-full flex-col" data-op-datasource-tree>
-    <!-- 三选一（固定） -->
-    <div class="border-b border-brand-border px-3 py-2">
-      <div class="mb-1 text-12px text-brand-text-3">数据源类型</div>
-      <NRadioGroup
-        :value="catalog.kind"
-        size="small"
-        @update:value="onSelectProvider"
-      >
-        <NRadioButton value="sample">示例数据</NRadioButton>
-        <NRadioButton value="erp" :disabled="!catalog.erpAvailable">ERP</NRadioButton>
-        <NRadioButton value="database">数据库</NRadioButton>
-      </NRadioGroup>
-    </div>
-
     <!-- 搜索 + 刷新（固定工具条） -->
     <div class="flex items-center gap-1 border-b border-brand-border p-2">
       <NInput v-model:value="keyword" size="small" placeholder="搜索字段" clearable />
@@ -261,14 +250,11 @@ const typeLabel = (type: string): string => {
       </NTooltip>
     </div>
 
-    <!-- 可滚动内容区：数据库探索器/数据源选择 + 字段树 -->
+    <!-- 可滚动内容区：导入数据源选择 + 字段树 -->
     <NScrollbar class="flex-1 min-h-0">
       <div class="flex flex-col">
-        <!-- 数据库：四步探索器 -->
-        <DatabaseExplorer v-if="catalog.kind === 'database'" />
-
-        <!-- 非数据库：数据源选择(集成最近导入分组) -->
-        <div v-else class="border-b border-brand-border px-3 py-2">
+        <!-- 数据源选择（只列导入数据,由「文件 → 导入数据」产生） -->
+        <div class="border-b border-brand-border px-3 py-2">
           <div class="mb-1 text-12px text-brand-text-3">数据源</div>
           <!--
             ★ size="medium" 避免 dropdown 字号偏小;
@@ -276,10 +262,11 @@ const typeLabel = (type: string): string => {
               不传 render-option —— 让 NSelect 自己渲染,点选稳定可靠
           -->
           <NSelect
-            :value="catalog.activeSourceId"
+            :value="catalog.activeSourceId || null"
             :options="sourceOptions"
             :consistent-menu-width="false"
-            @update:value="catalog.selectSource($event)"
+            placeholder="暂无导入数据源，请从「文件 → 导入数据」导入"
+            @update:value="onSelectSource"
           />
 
           <!--
@@ -291,7 +278,9 @@ const typeLabel = (type: string): string => {
             class="imported-toolbar mt-1 flex items-center gap-1"
           >
             <span class="text-11px text-brand-text-3">
-              {{ activeImportedItem.fieldCount }} 字段 · {{ activeImportedItem.recordCount }} 行 ·
+              <!-- recordCount 0 = 单实体单据 / 纯标量根对象,报「0 行」会让人以为文件是空的 -->
+              {{ activeImportedItem.fieldCount }} 字段 ·
+              {{ activeImportedItem.recordCount > 0 ? `${activeImportedItem.recordCount} 行` : '无明细行' }} ·
               {{ formatRelativeTime(activeImportedItem.importedAt) }}
             </span>
             <span class="flex-1" />

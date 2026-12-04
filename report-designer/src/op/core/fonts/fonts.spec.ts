@@ -24,7 +24,17 @@ describe('fonts —— 内置字体包', () => {
     expect(css).toContain('font-family:"思源黑体"')
     expect(css).toContain('format("woff2")')
     expect(css).toContain('format("truetype")') // 思源宋体 ttf
-    expect(css).toContain('http://localhost:5173/fonts/SourceHanSansCN-Normal.woff2')
+    // 字体已构建期内联，不再依赖宿主 /fonts 静态目录
+    expect(css).toContain('data:font/woff2;base64,')
+    expect(css).not.toContain('/fonts/')
+  })
+
+  it('FONT_CATALOG 的字体资源全部是内联 data URI', () => {
+    for (const def of FONT_CATALOG) {
+      for (const face of def.faces) {
+        expect(face.src.startsWith('data:font/'), `${def.family} 未内联`).toBe(true)
+      }
+    }
   })
 
   it('templateUsedFonts 只提取模板实际用到的字体族', () => {

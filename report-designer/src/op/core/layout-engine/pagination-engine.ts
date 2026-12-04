@@ -39,9 +39,9 @@ import {
 } from './table-engine'
 import { isDataTable } from './table-cells'
 import { materializeDynamicColumns } from './dynamic-columns'
-import { precomputeCodeSvgsForCells } from './code-render'
+import { codeSvgCacheKey, precomputeCodeSvgsForCells } from './code-render'
 import { precomputeCodeNaturalDims } from './code-runtime-fallback'
-import type { Segment } from '@op/types/control'
+import type { Segment, CellFormat } from '@op/types/control'
 import {
   bodyStepMm,
   expandLabelGrids,
@@ -54,6 +54,7 @@ import {
   type RowCtxMap,
 } from './label-grid'
 import {
+  LAYOUT_SPEC_VERSION,
   MAX_PAGES,
   type EvalContext,
   type LayoutPage,
@@ -65,6 +66,7 @@ import {
   type RenderCell,
   type RenderRow,
   type RenderWarning,
+  type RowSpanHeightMode,
 } from './types'
 
 /** 几何比较容差（mm），消除序列化四舍五入带来的边界抖动 */
@@ -135,6 +137,12 @@ export interface LayoutOptions {
   measurer?: TextMeasurer
   /** 最大页数保护 */
   maxPages?: number
+  /**
+   * rowSpan 高度展开策略：
+   * - 'expand'（默认）：锚点内容高差额均分到被跨行；原生渲染器依赖
+   * - 'model'：旧模型，仅写 rowSpan 属性（兼容逃生）
+   */
+  rowSpanHeight?: RowSpanHeightMode
 }
 
 /* ------------------------------ 正文结构分析 ------------------------------ */
@@ -307,6 +315,7 @@ async function placeStaticTables(
   measurer: TextMeasurer,
   topShift = 0,
   rowCtx?: RowCtxMap,
+  rowSpanHeight: RowSpanHeightMode = 'expand',
 ): Promise<{ placed: PlacedTable[]; warnings: RenderWarning[] }> {
   const placed: PlacedTable[] = []
   const warnings: RenderWarning[] = []
@@ -317,7 +326,7 @@ async function placeStaticTables(
   //   静态表格(用户手画的 layout grid/无 dataSource 的表)里 cell.segments 形态段
   //   (qrcode/barcode) 也需要 svgLookup 才能在 buildTableModel → staticCellText →
   //   resolveSegments 中命中 svgCache。漏传 → cell parts 退化为空 text，二维码不显示。
-  //   同一组静态表共用一份 svgLookup（key=path:value 全局唯一），不分张表。
+  //   同一组静态表共用一份 svgLookup（key=path:value+形态指纹），不分张表。
   const allValuesByPath = new Map<string, Set<string>>()
   const dataRoot = (ctx.data ?? {}) as Record<string, unknown>
   collectRowPaths(dataRoot, '', allValuesByPath)
@@ -327,8 +336,8 @@ async function placeStaticTables(
     for (const segs of collectCellSegmentsForTable(control)) allCellSegments.push(segs)
   }
   const svgCacheMap = await precomputeCodeSvgsForCells(allCellSegments, allValuesByPath)
-  const svgLookup = (_segIdx: number, path: string, value: string) =>
-    svgCacheMap.get(`${path}:${value}`)
+  const svgLookup = (_segIdx: number, path: string, value: string, fmt?: CellFormat) =>
+    svgCacheMap.get(codeSvgCacheKey(path, value, fmt))
   // ★ PR-C.5:naturalDims 预生成 —— measurer 用 aspect+clampedWidth 算行高,
   //   cache miss 时由 ensureCodeNaturalDimsSync 同步补码
   const naturalDimsMap = precomputeCodeNaturalDims(allCellSegments, allValuesByPath)
@@ -348,6 +357,7 @@ async function placeStaticTables(
       heightMm,
       svgLookup,
       naturalDims: naturalDimsMap,
+      rowSpanHeight,
     })
     warnings.push(...model.warnings)
     placed.push({
@@ -659,7 +669,7 @@ export async function layout(
     string,
     {
       model: TableModel
-      svgLookup: ((segIdx: number, path: string, value: string) => string | undefined) | null
+      svgLookup: ((segIdx: number, path: string, value: string, fmt?: CellFormat) => string | undefined) | null
       realTableHeight: number
     }
   >()
@@ -678,8 +688,8 @@ export async function layout(
     }
     const cellSegmentsList = collectCellSegmentsForTable(ft)
     const svgCacheMap = await precomputeCodeSvgsForCells(cellSegmentsList, allValuesByPath)
-    const svgLookup = (_segIdx: number, path: string, value: string) =>
-      svgCacheMap.get(`${path}:${value}`)
+    const svgLookup = (_segIdx: number, path: string, value: string, fmt?: CellFormat) =>
+      svgCacheMap.get(codeSvgCacheKey(path, value, fmt))
     // ★ PR-C.5:naturalDims 预生成 —— measurer 行高精确计算基础
     const naturalDimsMap = precomputeCodeNaturalDims(cellSegmentsList, allValuesByPath)
 
@@ -691,6 +701,7 @@ export async function layout(
       heightMm: toMm(ft.height, unit),
       svgLookup,
       naturalDims: naturalDimsMap,
+      rowSpanHeight: options.rowSpanHeight,
     })
     warnings.push(...model.warnings)
     prebuiltModels.set(ft.id, {
@@ -704,7 +715,7 @@ export async function layout(
   // —— 大量后续代码仍以单表形式读取,后续阶段统一用 prebuiltModels.get(table.id)。
   const firstFlowTable = flowTables[0] ?? null
   let prebuiltModel: TableModel | null = null
-  let prebuiltSvgLookup: ((segIdx: number, path: string, value: string) => string | undefined) | null = null
+  let prebuiltSvgLookup: ((segIdx: number, path: string, value: string, fmt?: CellFormat) => string | undefined) | null = null
   let fullTableHeight = 0
   if (firstFlowTable) {
     const pre = prebuiltModels.get(firstFlowTable.id)!
@@ -746,6 +757,7 @@ export async function layout(
       maxPages,
       warnings,
       rowCtx,
+      options.rowSpanHeight,
     )
     const pages = await buildPages(
       staticPages.length,
@@ -757,7 +769,7 @@ export async function layout(
       warnings,
     )
     attachGridLines(pages, expansion.gridLines)
-    return { pages, metrics, page: doc.page, warnings: dedupeWarnings(warnings) }
+    return { pages, metrics, page: doc.page, warnings: dedupeWarnings(warnings), layoutSpecVersion: LAYOUT_SPEC_VERSION }
   }
 
   /* ── 情况 B：有流式表格 ── */
@@ -1127,6 +1139,7 @@ export async function layout(
     measurer,
     0,
     rowCtx,
+    options.rowSpanHeight,
   )
   warnings.push(...staticTables.warnings)
   for (const t of staticTables.placed) pushNode(0, t)
@@ -1538,6 +1551,7 @@ export async function layout(
       //   完全丢失用户设计的相对距离(实测 drift=200mm)。
       textBaseStartAbsTop - userTableBottom,
       rowCtx,
+      options.rowSpanHeight,
     )
     // ★ 2026-09-21 第七轮修复:只把非 deferred 的 placed 加到 belowStaticHandledIds。
     //   deferred 的静态表由 multi-flow phase loop 处理,加进去会导致 phase loop 的
@@ -2124,7 +2138,7 @@ export async function layout(
   )
   attachGridLines(pages, expansion.gridLines)
 
-  return { pages, metrics, page: doc.page, warnings: dedupeWarnings(warnings) }
+  return { pages, metrics, page: doc.page, warnings: dedupeWarnings(warnings), layoutSpecVersion: LAYOUT_SPEC_VERSION }
 }
 
 /* --------------------- 空卡片 gridLine 过滤 --------------------- */
@@ -2437,6 +2451,7 @@ async function layoutStaticOnly(
   maxPages: number,
   warnings: RenderWarning[],
   rowCtx?: RowCtxMap,
+  rowSpanHeight: RowSpanHeightMode = 'expand',
 ): Promise<PlacedNode[][]> {
   const bodyH = bodyStepMm(metrics)
 
@@ -2461,7 +2476,7 @@ async function layoutStaticOnly(
     const shift = -idx * bodyH
     const { placed, warnings: w } = await placeControls(list, ctx, unit, shift, rowCtx)
     warnings.push(...w)
-    const tables = await placeStaticTables(list, [], ctx, unit, measurer, shift, rowCtx)
+    const tables = await placeStaticTables(list, [], ctx, unit, measurer, shift, rowCtx, rowSpanHeight)
     warnings.push(...tables.warnings)
     bodyByPage.set(idx, [...placed, ...tables.placed])
   }
